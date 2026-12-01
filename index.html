@@ -8208,7 +8208,7 @@ function renderLotesConf(tipoManejo,containerId){
     <div class="lcard ativo" data-lote-id="${l.id}">
       <div class="lchead">
         <div style="display:flex;align-items:flex-start;gap:8px">${_alcaLote()}<input type="checkbox" class="sel-lote sel-${tipoManejo}" data-id="${l.id}" onchange="atualizarSelecao('${tipoManejo}')" onclick="event.stopPropagation()" style="margin-top:6px;width:16px;height:16px;cursor:pointer"><div><h3><span class="sbadge sativo">● ATIVO</span><span class="tag tf">${l.fazenda}</span>&nbsp;${_loc(l)} ${l.pasto}${l.numLote?" · Lote "+l.numLote:""}${l.produtor?" — "+l.produtor:""}</h3>
-        <p>${l.qtd?l.qtd+" animais · ":""}Entrada: ${fmtData(l.dtE)}${l.dtE?" · "+diasEntre(l.dtE,todayStr())+" dias":""}${(function(){const _a=dataAbatePrevista(l);if(_a&&_a.data){const _f=diasEntre(todayStr(),_a.data);return ` · <b style="color:var(--v)">Abate previsto: ${fmtData(_a.data)}</b>${_f>0?` <span style="color:#999">(faltam ${_f} dias)</span>`:(_f<0?` <span style="color:#C62828">(passou ${-_f} dias)</span>`:"")}${_abTratosHtml(l)}`;}return ` · <a href="#" onclick="event.preventDefault();event.stopPropagation();abrirEditLote(${l.id})" style="color:#E65100;font-weight:600">definir data de abate</a>`;})()}</p></div></div>
+        <p>${l.qtd?l.qtd+" animais · ":""}Entrada: ${fmtData(l.dtE)}${l.dtE?" · "+diasEntre(l.dtE,todayStr())+" dias":""}${(function(){const _a=dataAbatePrevista(l);if(_a&&_a.data){const _f=diasEntre(todayStr(),_a.data);return ` · <b style="color:var(--v)">Abate previsto: ${fmtData(_a.data)}</b>${_f>0?` <span style="color:#999">(faltam ${_f} dias)</span>`:(_f<0?` <span style="color:#C62828">(passou ${-_f} dias)</span>`:"")}${_abTratosHtml(l)}`;}return ` · <a href="#" onclick="event.preventDefault();event.stopPropagation();abrirEditLote(${l.id})" style="color:#E65100;font-weight:600">definir data de abate</a>`;})()}${_gmdBalancaHtml(l)}</p></div></div>
         <div style="display:flex;gap:6px">
           <div class="menu-acoes">
             <button class="menu-btn" onclick="toggleMenuAcoes('conf-${l.id}',event)" title="Ações">⋮</button>
@@ -9730,6 +9730,19 @@ function _abTratosHtml(l){
   if(!x||!x.dataReal)return "";
   var d=diasEntre(x.dataMeta||x.dataReal,x.dataReal), dd=(x.dataMeta&&x.dataReal<x.dataMeta)?-diasEntre(x.dataReal,x.dataMeta):d;
   return ' · <span title="Planilha do zootecnista, GMD pelo consumo real dos tratos (Mcal '+(+x.mcalReal).toFixed(1)+'/cab/dia)" style="color:#B8944F;font-weight:600">pelos tratos: '+fmtData(x.dataReal)+' · GMD '+(+x.gmdReal).toFixed(2)+(dd?' <span style="color:#999">('+(dd>0?"+":"")+dd+' d)</span>':'')+'</span>';
+}
+/* 01/12 (ele: "quando registramos a pesagem, ela nao aparece como o GMD real ... quero que apareca no app, na aba do
+   confinamento"): GMD real da balanca na linha principal do card, ao lado do GMD pelos tratos. Vem da ultima pesagem
+   do lote (peso medio lancado em Registrar pesagem, ou a media da pesagem individual pela identificacao eletronica),
+   sempre desde a ENTRADA (_gmdRealLote), com a diferenca para o GMD pelos tratos / projetado. */
+function _gmdBalancaHtml(l){
+  try{
+    var g=_gmdRealLote(l); if(g==null||!(g>-1&&g<3))return "";
+    var up=l.ultimaPesagem||{}, ref=gmdTratosLote(l); if(!(ref>0))ref=parseFloat(l.gmdP)||0;
+    var dif=ref>0?g-ref:null, f2=function(v){return v.toFixed(2).replace(".",",");};
+    var cor=dif==null?"#1B5E20":(dif>=0?"#1B5E20":"#C62828");
+    return ' · <span title="GMD real = (peso da pesagem - peso de entrada) / dias desde a entrada" style="background:#E8F5E9;color:'+cor+';font-weight:700;padding:1px 7px;border-radius:5px;white-space:nowrap">GMD real (balan\u00e7a '+fmtData(up.data)+'): '+f2(g)+' kg/dia'+(up.peso?' \u00b7 '+String(Math.round(up.peso))+' kg':'')+(dif!=null?' <span style="font-weight:600">('+(dif>=0?'+':'')+f2(dif)+' vs '+(gmdTratosLote(l)>0?'tratos':'projetado')+')</span>':'')+'</span>';
+  }catch(e){return "";}
 }
 setTimeout(function(){_abTratosCarregar();},5000);
 setInterval(function(){_abTratosCarregar();},30*60e3);
@@ -27716,7 +27729,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.11.27-painel-dre</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.01-gmd-real-conf</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
