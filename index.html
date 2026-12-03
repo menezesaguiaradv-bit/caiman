@@ -25900,6 +25900,91 @@ function gerarPdfAnaliseEncerrados(){
   toast("✅ PDF da análise dos encerrados gerado!");
 }
 
+/* 03/12/2026 (ele mandou a "Analise financeira e zootecnica do lote de saida" do TGC do Confinamento Matos e pediu:
+   "eu quero poder fazer esse relatorio em pdf ... no app"). Uma pagina por lote encerrado, no mesmo desenho:
+   identificacao, desempenho projetado x realizado, consumo, analise financeira, diarias e composicao do custo.
+   Numeros de _anaLote/_fechCorr: saida pela balanca, @ de entrada a 50%, custo fixo R$ 1,50/cab/dia se o operacional
+   nao foi lancado. Arquivo: Ficha_Lote_Saida_<curral>_<data>.pdf */
+function gerarPdfFichaSaida(id){
+  const a=getAbates().find(function(x){return String(x.id)===String(id);});
+  if(!a){alert("Lote não encontrado.");return;}
+  const o=_anaLote(a), f=_fechCorr(a), sl=(a.snap&&a.snap.lote)||{}, q=o.q;
+  const N=function(v,d){return v==null||!isFinite(v)?"—":(+v).toLocaleString("pt-BR",{minimumFractionDigits:d==null?2:d,maximumFractionDigits:d==null?2:d});};
+  const R=function(v,d){return v==null||!isFinite(v)?"—":"R$ "+N(v,d==null?2:d);};
+  const doc=_pdfDoc(); let y=_pdfCabecalho(doc,"Análise Financeira e Zootécnica do Lote de Saída");
+  doc.setFontSize(9.5);doc.setTextColor(46,125,50);doc.setFont("helvetica","bold");
+  doc.text("Projeto Confinamento — Fazenda "+(a.fazenda||"Pinheiral"),105,y-4,{align:"center"});
+  const sec=function(t){doc.setFillColor(46,125,50);doc.rect(15,y,180,6,"F");doc.setFontSize(9);doc.setTextColor(255,255,255);doc.setFont("helvetica","bold");doc.text(t,17,y+4.2);y+=9;};
+  const kv=function(x,yy,k,v,w){doc.setFontSize(8);doc.setFont("helvetica","normal");doc.setTextColor(95,95,90);doc.text(k,x,yy);doc.setFont("helvetica","bold");doc.setTextColor(30,34,30);doc.text(String(v),x+(w||58),yy,{align:"right"});};
+  // ===== identificacao
+  sec("IDENTIFICAÇÃO");
+  const pvTot=o.ps>0?o.ps*q:null, carc=o.at>0?o.at*15:null;
+  const idL=[["Lote · curral",(sl.numLote?"Lote "+sl.numLote+" · ":"")+(a.pasto||"")],["Produtor",a.produtor||"—"],["Cabeças",String(q)],["Entrada",fmtData(a.dataEntrada)],["Saída / embarque",fmtData(a.dataSaida)],["Dias de confinamento",String(o.dias)]];
+  const idR=[["Peso fazenda (balança) total",pvTot?N(pvTot,1)+" kg":"—"],["Peso fazenda por cabeça",o.ps?N(o.ps,1)+" kg":"—"],["Peso frigorífico (carcaça) total",carc?N(carc*q,1)+" kg":"—"],["Peso de carcaça por cabeça",carc?N(carc,1)+" kg":"—"],["Rendimento de carcaça",o.rend?N(o.rend,2)+"%":"—"],["Preço de venda",o.preco?R(o.preco)+"/@":"—"]];
+  idL.forEach(function(r,i){kv(17,y+i*5,r[0],r[1],70);}); idR.forEach(function(r,i){kv(105,y+i*5,r[0],r[1],88);}); y+=idL.length*5+3;
+  // ===== desempenho
+  sec("DESEMPENHO — PROJETADO × REALIZADO");
+  const arrEnt=o.arrEnt, arrProdProj=o.atProj&&arrEnt!=null?o.atProj-arrEnt:null;
+  const des=[["Peso médio de entrada","—",N(o.pe,1),"kg/cab"],["Peso médio de saída",N(o.psProj,1),N(o.ps,1),"kg/cab"],
+    ["Ganho no período (GTP)",o.psProj&&o.pe?N(o.psProj-o.pe,1):"—",o.ps&&o.pe?N(o.ps-o.pe,1):"—","kg/cab"],["GMD",N(o.gmdProj,3),N(o.gmd,3),"kg/dia"],
+    ["Peso de carcaça",o.atProj?N(o.atProj*15,1):"—",carc?N(carc,1):"—","kg/cab"],["Rendimento de carcaça (RC)",N(+sl.rend||56.5,2),N(o.rend,2),"%"],
+    ["@ de entrada (50%)",N(arrEnt,2),N(arrEnt,2),"@/cab"],["@ de saída",N(o.atProj,2),N(o.at,2),"@/cab"],
+    ["@ produzidas",N(arrProdProj,2),N(o.arrProd,2),"@/cab"],["@ produzidas no lote",arrProdProj!=null?N(arrProdProj*q,1):"—",o.arrProd!=null?N(o.arrProd*q,1):"—","@"],
+    ["Total de @ vendidas",o.atProj?N(o.atProj*q,1):"—",o.at?N(o.at*q,1):"—","@"],["Peso vivo total",o.psProj?N(o.psProj*q,1):"—",pvTot?N(pvTot,1):"—","kg"]];
+  doc.setFontSize(7.6);doc.setFont("helvetica","bold");doc.setTextColor(46,125,50);
+  doc.text("Descrição",17,y);doc.text("Projetado",128,y,{align:"right"});doc.text("Realizado",160,y,{align:"right"});doc.text("Unid.",168,y);y+=4.5;
+  des.forEach(function(r,i){ if(i%2===0){doc.setFillColor(246,250,246);doc.rect(15,y-3.4,180,4.8,"F");}
+    doc.setFont("helvetica","normal");doc.setTextColor(60,60,60);doc.setFontSize(7.8);doc.text(r[0],17,y);doc.text(r[1],128,y,{align:"right"});
+    doc.setFont("helvetica","bold");doc.setTextColor(30,34,30);doc.text(r[2],160,y,{align:"right"});doc.setFont("helvetica","normal");doc.setTextColor(120,120,115);doc.text(r[3],168,y); y+=4.8; });
+  y+=3;
+  // ===== consumo
+  sec("CONSUMO");
+  const mnTot=o.consReal, msCiclo=o.msCiclo;
+  const cL=[["Consumo MN (kg/cab/dia)",N(o.mnCab)],["Consumo MS (kg/cab/dia)",N(o.msCab)],["Consumo MN (kg/cab no período)",o.mnCab?N(o.mnCab*o.dias,1):"—"],["Consumo MS (kg/cab no período)",N(msCiclo,1)],["Consumo MN total (kg)",mnTot?N(mnTot,0):"—"],["Consumo MS total (kg)",msCiclo?N(msCiclo*q,0):"—"]];
+  const cR=[["Conversão alimentar (kg MS/kg ganho)",N(o.conv)],["Eficiência alimentar (kg ganho/kg MS)",o.conv?N(1/o.conv,3):"—"],["Consumo de MS (% do peso vivo)",o.msPv?N(o.msPv)+"%":"—"],["Eficiência biológica (kg MS/@)",N(o.msArroba,1)],["Ração projetada (rampa)",o.consProj?N(o.consProj,0)+" kg":"—"],["Ração realizada (tratos)",mnTot?N(mnTot,0)+" kg":"—"]];
+  cL.forEach(function(r,i){kv(17,y+i*5,r[0],r[1],80);}); cR.forEach(function(r,i){kv(105,y+i*5,r[0],r[1],88);}); y+=cL.length*5+3;
+  // ===== financeiro
+  sec("ANÁLISE FINANCEIRA");
+  const fin=[["Custo da compra",o.compra],["Custo de alimentação",o.nutri],[o.opEst?"Custo fixo (estimado)":"Custo fixo (operacional)",o.op],["Custo de sanidade",0],["Outros custos",0],["Total do custo",o.custo]];
+  doc.setFontSize(7.6);doc.setFont("helvetica","bold");doc.setTextColor(46,125,50);doc.text("Custos",17,y);doc.text("Animal",72,y,{align:"right"});doc.text("Total",100,y,{align:"right"});y+=4.5;
+  const y0=y;
+  fin.forEach(function(r,i){ doc.setFont("helvetica",i===fin.length-1?"bold":"normal");doc.setFontSize(7.8);doc.setTextColor(60,60,60);doc.text(r[0],17,y);
+    doc.setTextColor(30,34,30);doc.text(N(r[1]),72,y,{align:"right"});doc.text(N(r[1]*q),100,y,{align:"right"}); y+=4.8; });
+  y+=1.5;
+  const rec=[["Receita (venda frigorífico)",o.rec],["Lucro líquido",o.ok?o.res:null]];
+  doc.setFont("helvetica","bold");doc.setTextColor(46,125,50);doc.text("Receita",17,y);y+=4.5;
+  rec.forEach(function(r){ doc.setFont("helvetica",r[0]==="Lucro líquido"?"bold":"normal");doc.setTextColor(60,60,60);doc.text(r[0],17,y);
+    doc.setTextColor(r[0]==="Lucro líquido"&&r[1]<0?198:30,r[0]==="Lucro líquido"&&r[1]<0?40:34,30);doc.text(N(r[1]),72,y,{align:"right"});doc.text(r[1]==null?"—":N(r[1]*q),100,y,{align:"right"}); y+=4.8; });
+  const dD=o.dias||1;
+  const fr=[["Custo de alimentação",R(o.nutri/dD)+"/cab/dia"],["Custo fixo",R(o.op/dD)+"/cab/dia"],["Custo diário total",R((o.nutri+o.op)/dD)+"/cab/dia"],["Custo de produção",R(o.nutri+o.op)+"/cab"],
+    ["Custo da @ produzida",R(o.custoArrProd)],["Preço da @ que empata",R(o.equil)],["R$/@ compra (entrada a 50%)",o.arrEnt?R(o.compra/o.arrEnt):"—"],["R$/@ venda frigorífico",R(o.preco)],
+    ["Rentabilidade no período",o.retorno!=null?N(o.retorno)+"%":"—"],["Rentabilidade ao mês (simples)",o.retorno!=null?N(o.retorno/(dD/30))+"%":"—"],["TIR",o.tir?N(o.tir.m)+"% a.m. · "+N(o.tir.a,0)+"% a.a.":"—"],
+    ["Diárias (cab × dias)",(q*dD).toLocaleString("pt-BR")]];
+  fr.forEach(function(r,i){kv(110,y0+i*4.8,r[0],r[1],83);});
+  y=Math.max(y,y0+fr.length*4.8)+3;
+  // ===== composicao do custo
+  if(y>235){doc.addPage();y=20;}
+  sec("COMPOSIÇÃO DO CUSTO (% POR CABEÇA)");
+  const comp=[["Compra do animal",o.compra,[18,41,27]],["Alimentação",o.nutri,[185,148,47]],["Operacional",o.op,[169,192,143]],["Sanidade",0,[120,120,115]]];
+  const gx=30,gw=150,gh=34,base=y+gh;
+  comp.forEach(function(c,i){ const pct=o.custo>0?c[1]/o.custo*100:0, bw=22, cx=gx+(i+0.5)*(gw/comp.length), h=gh*pct/100;
+    doc.setFillColor(c[2][0],c[2][1],c[2][2]); if(h>0)doc.rect(cx-bw/2,base-h,bw,h,"F");
+    doc.setFontSize(8);doc.setFont("helvetica","bold");doc.setTextColor(30,34,30);doc.text(N(pct)+"%",cx,base-h-1.5,{align:"center"});
+    doc.setFont("helvetica","normal");doc.setTextColor(90,90,85);doc.text(c[0],cx,base+4.5,{align:"center"}); });
+  doc.setDrawColor(200,200,195);doc.setLineWidth(0.2);doc.line(gx,base,gx+gw,base);
+  y=base+9;
+  doc.setFontSize(7);doc.setTextColor(120,100,50);
+  const notas=["Peso de saída = balança (pesagem de embarque); rendimento real = @ do frigorífico × 15 ÷ peso da balança; @ de entrada com 50% de rendimento."];
+  if(o.opEst)notas.push("Custo fixo estimado em R$ 1,50 por cabeça/dia (operacional não lançado no fechamento).");
+  if(o.cabSuspeita)notas.push("Atenção: quantidade de cabeças não bate com o consumo; confira no Histórico de Abates.");
+  notas.forEach(function(t){const ls=doc.splitTextToSize(t,180);doc.text(ls,15,y);y+=ls.length*3.4;});
+  const pages=doc.internal.getNumberOfPages();
+  for(let p=1;p<=pages;p++){doc.setPage(p);doc.setFontSize(8);doc.setTextColor(150,150,150);doc.setFont("helvetica","normal");
+    doc.text("Grupo Caiman Agro — Ficha do lote de saída",105,290,{align:"center"});doc.text("Página "+p+" de "+pages,195,290,{align:"right"});}
+  _pdfEntregar(doc,"Ficha_Lote_Saida_"+(a.pasto||"")+"_"+(a.dataSaida||todayStr())+".pdf");
+  toast("✅ Ficha do lote de saída gerada!");
+}
+
 function gerarPdfAbate(id){
   const a=getAbates().find(function(x){return x.id===id;});
   if(!a){alert("Lote não encontrado.");return;}
@@ -26077,6 +26162,7 @@ function verDetalheAbate(id){
       "<div><h3 style='margin:0'><span class='tag tf'>"+a.fazenda+"</span> Pasto "+a.pasto+(a.produtor?" — "+a.produtor:"")+"</h3>"+
       "<p style='margin:4px 0 0 0;color:#666;font-size:13px'>"+qtd+" animais · "+(a.dias||0)+" dias · entrada "+fmtData(a.dataEntrada)+" → saída "+fmtData(a.dataSaida)+"</p></div>"+
       "<button onclick='gerarPdfAbate("+a.id+")' style='color:#E65100;border:1px solid #FFE0B2;font-size:12px;padding:5px 10px;background:#fff;border-radius:7px;cursor:pointer;margin-right:8px'>📄 PDF</button>"+
+      "<button onclick='gerarPdfFichaSaida("+a.id+")' style='color:var(--v);border:1px solid var(--bd);font-size:12px;padding:5px 10px;background:#fff;border-radius:7px;cursor:pointer;margin-right:8px'>📋 Ficha de saída</button>"+
       "<button onclick=\"document.getElementById('modal-det-abate').style.display='none'\" style='background:none;border:none;font-size:22px;cursor:pointer;color:#999;line-height:1'>&times;</button>"+
     "</div>"+
     finLote+zoot+consumo+fin;
@@ -26110,6 +26196,8 @@ function renderAbates(){
       <div style="display:flex;gap:6px;align-items:center">
         <span class="rval ${a.res>=0?"pos":"neg"}">${brl(a.res||0)}</span>
         <button onclick="gerarPdfAbate(${a.id})" style="color:#E65100;border:1px solid #FFE0B2;font-size:12px;padding:5px 10px;background:#fff;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> PDF</button>
+        <button onclick="gerarPdfFichaSaida(${a.id})" style="color:var(--v);border:1px solid var(--bd);font-size:12px;padding:5px 10px;background:#fff;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:4px">📋 Ficha de saída</button>
+        <button onclick="window._pdfShare=true;gerarPdfFichaSaida(${a.id})" style="color:#fff;background:#25D366;border:none;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer">Ficha no WhatsApp</button>
         <button onclick="window._pdfShare=true;gerarPdfAbate(${a.id})" style="color:#fff;background:#25D366;border:none;font-size:12px;padding:5px 10px;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg> WhatsApp</button>
         <button onclick="verDetalheAbate(${a.id})" style="color:#0D47A1;border:1px solid #BBDEFB;font-size:12px;padding:5px 10px;background:#fff;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg> Detalhes</button>
         <button class="btn-e" onclick="editarAbate(${a.id})" style="color:var(--v);border:1px solid var(--bd);font-size:12px;padding:5px 10px;background:#fff;border-radius:7px;cursor:pointer;display:inline-flex;align-items:center;gap:4px"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg> Editar</button>
@@ -27984,7 +28072,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-premissas-tgc</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-ficha-saida</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
