@@ -8359,7 +8359,10 @@ function confirmarEnc(){
     let pesoVivoPesagem=0,dataPesagem="";
     if(pesL.length){const ul=pesL[pesL.length-1];if(ul.data&&diasEntre(ul.data,dataAbate)<=20&&ul.data<=dataAbate){pesoVivoPesagem=+ul.peso;dataPesagem=ul.data;}}
     const ganho=pesoSaida-(l.pesoE||0);
-    const arrobas=ganho>0?(ganho*rend)/15:0;
+    /* 03/12/2026 (ele: "a eficiencia na minha conta era pra ser 150"): @ produzida = @ de saida (rendimento da carcaca)
+       - @ de entrada com 50% (boi magro). Antes usava o mesmo rendimento na entrada e a @ produzida saia menor
+       (A2: 6,13 em vez de 7,78; 193 kg MS/@ em vez de 152). */
+    const arrobas=ganho>0?Math.max(0,(pesoSaida*rend-(l.pesoE||0)*RENDE_ENTRADA)/15):0;
     // consumo realizado (tratos) e projetado (rampa integrada) do lote
     const tratos=(typeof getTratos==="function")?getTratos():[];
     let msRealTot=0,kgRealTot=0,custoTratoTot=0;
@@ -11671,7 +11674,7 @@ function renderEficienciaConf(){
     // zootecnia: usa o mesmo período do consumo (dias de cocho)
     const ganho=gmd*diasCocho;
     const ca=(ganho>0&&msCab>0)?msCab/ganho:0;
-    const arrobas=ganho>0?(ganho*rend)/15:0;
+    const arrobas=ganho>0?Math.max(0,((pesoE+ganho)*rend-pesoE*RENDE_ENTRADA)/15):0;   // 03/12: entrada com 50%
     const msPorArroba=(arrobas>0&&msCab>0)?msCab/arrobas:0;
 
     // faixas de referência da planilha (kg MS/@ para machos)
@@ -19460,7 +19463,7 @@ function abcMetricas(a){const c=abcCalc(a), f=a.fech||{};
   const msTot=+f.msCabTot>0?+f.msCabTot:null, mnTot=(+f.consumoRealKg>0&&c.q)?f.consumoRealKg/c.q:null;
   const msDia=(msTot&&c.dias)?msTot/c.dias:null, mnDia=(mnTot&&c.dias)?mnTot/c.dias:null;
   const pm=(c.pe>0&&c.pv>0)?(c.pe+c.pv)/2:null, ganho=(c.pe>0&&c.pv>0)?c.pv-c.pe:null;
-  const rend=c.rend!=null?c.rend/100:0.535, arrProd=(ganho>0)?ganho*rend/15:null;
+  const rend=c.rend!=null?c.rend/100:0.535, arrProd=(ganho>0)?(c.pv*rend-c.pe*RENDE_ENTRADA)/15:null;   // 03/12: entrada com 50%
   const nutriCab=c.q?c.cNutri/c.q:null;
   return Object.assign({},c,{lucroCab:c.q?c.lucro/c.q:null,lucroCabDia:(c.q&&c.dias)?c.lucro/c.q/c.dias:null,custoCab:c.q?c.custo/c.q:null,receitaCab:c.q?c.receita/c.q:null,
     msDia:msDia,mnDia:mnDia,pctPV:(msDia&&pm)?msDia/pm*100:null,conv:(msTot&&ganho>0)?msTot/ganho:null,
@@ -23424,7 +23427,7 @@ function _faBloco(tit,ls){return '<div style="background:#fff;border:1px solid #
   ls.map(function(x){return '<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;line-height:1.65"><span style="color:#7A7668">'+x[0]+'</span><b style="color:'+(x[2]||"#1f241f")+'">'+x[1]+'</b></div>';}).join("")+'</div>';}
 function _faSec(t){return '<div style="font-size:12px;font-weight:700;color:#B8944F;text-transform:uppercase;letter-spacing:.4px;margin:14px 0 6px">'+t+'</div>';}
 function _faDados(a,S){
-  var f=a.fech||{},cab=+a.qtd||0,pv=+a.pvSaida||+f.pesoVivoPesagem||0,rom=null;
+  var f=_fechCorr(a),cab=+a.qtd||0,pv=+a.pvSaida||+f.pesoVivoPesagem||0,rom=null;
   try{rom=(_romCache||[]).filter(function(r){return _kCurral(r.curral)===_kCurral(a.pasto)&&String(r.ts||"").slice(0,10)>=String(a.dataSaida||"").slice(0,10);}).pop()||null;}catch(x){}
   var rend=(pv>0&&+a.at>0)?(+a.at*15/pv):(rom&&rom.rendimento?+rom.rendimento:null);
   /* nutricao: a lancada no encerramento (e a que entra no resultado); a dos tratos aparece a parte */
@@ -23737,7 +23740,7 @@ function _acLinhas(ano){
     var arr=(+e.arrobasRomaneio>0)?+e.arrobasRomaneio:(+a.at||0)*cab;
     var x={id:"ab:"+a.id,abId:a.id,curral:a.pasto,abate:a.dataSaida,cab:cab,arr:arr,custo:(+a.cTot||0)*cab,abatido:true,loteId:a.loteId,
       dias:+a.dias||((a.dataEntrada&&a.dataSaida)?diasEntre(a.dataEntrada,a.dataSaida):0)};
-    var apA=(a.fech&&+a.fech.arrobasCab)||((+a.at||0)-(+a.pesoE||0)*0.5/15);
+    var apA=(a.fech&&+_fechCorr(a).arrobasCab)||((+a.at||0)-(+a.pesoE||0)*0.5/15);
     if(apA>0.3&&((+a.cNutri||0)+(+a.cOp||0))>0){x.cArrProd=((+a.cNutri||0)+(+a.cOp||0))/apA;x.arrProdCab=apA;}
     if(+e.valorAcerto>0){x.receita=+e.valorAcerto;x.fonte="real";x.fonteTxt="acerto"+(e.dataAcerto?" "+fmtData(e.dataAcerto):"");}
     else if(+e.precoPago>0&&arr){x.receita=arr*e.precoPago;x.fonte="real";x.fonteTxt="preço pago";}
@@ -24057,7 +24060,7 @@ function renderHistAbates(){
   var tot={cab:0,res:0,ac:0};
   var h='<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px">';
   A.forEach(function(a){
-    var e=(a.loteId?_embDe(a.loteId):null)||{},f=a.fech||{},cab=+a.qtd||0,res=(+a.res||0)*cab,cor=res<0?"#A32D2D":"#23432D";
+    var e=(a.loteId?_embDe(a.loteId):null)||{},f=_fechCorr(a),cab=+a.qtd||0,res=(+a.res||0)*cab,cor=res<0?"#A32D2D":"#23432D";
     tot.cab+=cab;tot.res+=res;tot.ac+=+e.valorAcerto||0;
     var li=function(r,v,c){return '<div style="display:flex;justify-content:space-between;gap:6px;font-size:11.5px;line-height:1.55"><span style="color:#7A7668">'+r+'</span><b style="color:'+(c||'#1f241f')+'">'+v+'</b></div>';};
     h+='<button onclick="abrirFichaAbate(\''+_escAL(a.id)+'\')" style="text-align:left;font:inherit;background:#FFFEFA;border:1px solid #E3DCC8;border-top:5px solid '+cor+';border-radius:10px;padding:10px 12px;cursor:pointer;color:#1f241f">'+
@@ -25555,7 +25558,7 @@ function exportarHistoricoAbates(){
     "Custo boi/cab","Nutrição/cab","Operac./cab","Custo total/cab",
     "Receita/cab","Result./cab","Result. lote","Margem ciclo %","Margem ano %"]];
   abates.slice().reverse().forEach(function(a){
-    const f=a.fech||{};const q=a.qtd||1;
+    const f=_fechCorr(a);const q=a.qtd||1;
     linhas.push([a.fazenda,a.pasto,a.produtor||"",a.tipo||"Confinamento",q,
       fmtData(a.dataEntrada),fmtData(a.dataSaida),a.dias||0,
       a.pesoE||0,f.pesoSaida||0,f.ganho||0,f.gmd||0,f.rend||0,f.arrobasCab||0,f.arrobasLote||0,
@@ -25590,7 +25593,7 @@ function gerarPdfGiro(){
   const mMedia=abates.length?abates.reduce(function(s,a){return s+(a.mPer||0);},0)/abates.length*100:0;
   const comFech=abates.filter(function(a){return a.fech&&a.fech.pesoSaida;});
   const gmdM=comFech.length?comFech.reduce(function(s,a){return s+(a.fech.gmd||0);},0)/comFech.length:0;
-  const msAM=comFech.length?comFech.reduce(function(s,a){return s+(a.fech.msArroba||0);},0)/comFech.length:0;
+  const msAM=comFech.length?comFech.reduce(function(s,a){return s+(_fechCorr(a).msArroba||0);},0)/comFech.length:0;
   const varM=comFech.length?comFech.reduce(function(s,a){return s+(a.fech.varConsumo||0);},0)/comFech.length:0;
 
   const kpis=[["Lotes",String(abates.length)],["Animais",String(totAnim)],
@@ -25626,7 +25629,7 @@ function gerarPdfGiro(){
     if(y>185){
       doc.addPage();y=20;cabecalhoTabela();doc.setFont("helvetica","normal");
     }
-    const f=a.fech||{};const q=a.qtd||1;
+    const f=_fechCorr(a);const q=a.qtd||1;
     if(idx%2===0){doc.setFillColor(246,250,246);doc.rect(15,y,267,6.5,"F");}
     doc.setFontSize(7.5);doc.setTextColor(50,50,50);
     const vals=[a.pasto||"—",(a.produtor||"—").substring(0,14),String(q),String(a.dias||0),
@@ -25659,6 +25662,22 @@ function gerarPdfGiro(){
    - lucro separado em valorizacao do boi magro (@ de entrada x preco de venda - compra) e engorda (o resto)
    - consumo por cabeca, MS em % do peso vivo medio ((entrada + saida) / 2), custo de nutricao por cabeca e R$/kg MS
    - cabSuspeita: MS > 25 kg/cab/dia = quantidade de cabecas errada no fechamento (A3 fechado com 7 de 131). */
+/* 03/12/2026: rendimento do boi magro na entrada (ele: "na minha conta era pra ser 150" kg MS/@). */
+const RENDE_ENTRADA=0.50;
+/* Fechamento gravado corrigido na leitura (nao altera o que esta salvo):
+   - @ produzida = (peso de saida x rendimento - peso de entrada x 50%) / 15
+   - MS por cabeca refeita pelo total do lote (serie diaria) quando a gravada esta >25% fora (lote fechado com a
+     quantidade errada e corrigido depois, ex.: A3 com 7 de 131); conversao e kg MS/@ refeitos com isso. */
+function _fechCorr(a){
+  const f=Object.assign({},(a&&a.fech)||{}); if(!a||!a.fech)return f;
+  const q=+a.qtd||1, pe=+a.pesoE||0, ps=+f.pesoSaida||0, rend=(+f.rend||0)/100;
+  if(ps>0&&pe>0&&rend>0){ f.arrobasCab=+Math.max(0,(ps*rend-pe*RENDE_ENTRADA)/15).toFixed(2); f.arrobasLote=+(f.arrobasCab*q).toFixed(1); }
+  const S=((a.snap&&a.snap.serie)||[]).filter(function(x){return x&&x.d;});
+  const msTot=S.reduce(function(t,x){return t+(+x.ms||0);},0), msRe=msTot>0&&S.length?msTot/q/S.length:null;
+  if(msRe&&!(+f.msCabDia>0&&Math.abs(f.msCabDia/msRe-1)<0.25)){ const dias=+a.dias||S.length; f.msCabDia=+msRe.toFixed(2); f.msCabTot=Math.round(msRe*dias); }
+  if(+f.msCabTot>0){ if(+f.ganho>0)f.convAlim=+(f.msCabTot/f.ganho).toFixed(2); if(+f.arrobasCab>0)f.msArroba=+(f.msCabTot/f.arrobasCab).toFixed(1); }
+  return f;
+}
 function _anaTir(fl){
   const f=function(q){let s=0;for(let i=0;i<fl.length;i++)s+=fl[i][1]/Math.pow(1+q,fl[i][0]);return s;};
   let lo=-0.009,hi=0.05; if(f(lo)*f(hi)>0)return null;
@@ -25671,7 +25690,7 @@ function _anaFluxo(o,mult,d0){
   out.push([d0+N,o.rec*mult]); return out;
 }
 function _anaLote(a){
-  const f=a.fech||{}, q=+a.qtd||1;
+  const f=_fechCorr(a), q=+a.qtd||1;
   /* 03/12 10h36 (ele: "esse relatorio esta com 41% de consumo de MS, esta errado!"): o A3 foi fechado com 7 cabecas e
      depois corrigido para 131, mas o fechamento guardou o consumo e a nutricao POR CABECA calculados com 7. Os totais do
      LOTE estao certos (custoNutriReal, consumoRealKg e a serie diaria de MS), entao tudo por cabeca e refeito aqui
@@ -25690,13 +25709,13 @@ function _anaLote(a){
   o.compraKg=pe>0?compra/pe:null;
   o.margem=ok?res/rec*100:null; o.retorno=ok&&custo>0?res/custo*100:null;
   o.tir=ok?_anaTir(_anaFluxo(o,1,0)):null;
-  o.arrEnt=pe>0?pe*rend/15:null; o.arrProd=(at&&o.arrEnt!=null)?at-o.arrEnt:null;
+  o.arrEnt=pe>0?pe*RENDE_ENTRADA/15:null;   /* 03/12: boi magro com 50% */ o.arrProd=(at&&o.arrEnt!=null)?at-o.arrEnt:null;
   o.custoArrProd=o.arrProd>0.1?(nutri+op)/o.arrProd:null;
   o.equil=ok&&at>0?custo/at:null; o.folga=o.equil&&preco?(1-o.equil/preco)*100:null;
   o.valoriz=ok&&preco&&o.arrEnt!=null?o.arrEnt*preco-compra:null; o.engorda=o.valoriz!=null?res-o.valoriz:null;
   const msRe=msTot>0&&S0.length?msTot/q/S0.length:null;   // so refaz quando o guardado esta muito fora (>25%)
   o.msCab=(+f.msCabDia>0&&(!msRe||Math.abs(f.msCabDia/msRe-1)<0.25))?+f.msCabDia:msRe;
-  o.msCiclo=o.msCab?o.msCab*dias:null; o.msArroba=o.msCiclo&&+f.arrobasCab>0?o.msCiclo/f.arrobasCab:null; o.conv=o.msCiclo&&+f.ganho>0?o.msCiclo/f.ganho:null;
+  o.msCiclo=o.msCab?o.msCab*dias:null; o.msArroba=o.msCiclo&&o.arrProd>0?o.msCiclo/o.arrProd:null; o.conv=o.msCiclo&&+f.ganho>0?o.msCiclo/f.ganho:null;
   o.nutriApp=+a.cNutri||0; o.nutriRefeita=Math.abs(o.nutriApp-nutri)>1;
   o.pvMed=pe>0?(pe+(ps>0?ps:pe))/2:null;
   o.msPv=o.msCab&&o.pvMed?o.msCab/o.pvMed*100:null;
@@ -25864,7 +25883,7 @@ function gerarPdfAnaliseEncerrados(){
 function gerarPdfAbate(id){
   const a=getAbates().find(function(x){return x.id===id;});
   if(!a){alert("Lote não encontrado.");return;}
-  const f=a.fech||{};
+  const f=_fechCorr(a);
   const qtd=a.qtd||1;
   const n1=function(v){return (v||0).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1});};
   const n2=function(v){return (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};
@@ -25968,7 +25987,7 @@ function gerarPdfAbate(id){
 function verDetalheAbate(id){
   const a=getAbates().find(function(x){return x.id===id;});
   if(!a)return;
-  const f=a.fech||{};
+  const f=_fechCorr(a);
   const brl2=function(v){return brl(v||0);};
   const n1=function(v){return (v||0).toLocaleString("pt-BR",{minimumFractionDigits:1,maximumFractionDigits:1});};
   const n2=function(v){return (v||0).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};
@@ -27945,7 +27964,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-analise-encerrados</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-arroba-entrada-50</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
