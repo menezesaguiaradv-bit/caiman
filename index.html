@@ -25670,8 +25670,14 @@ const RENDE_ENTRADA=0.50;
      quantidade errada e corrigido depois, ex.: A3 com 7 de 131); conversao e kg MS/@ refeitos com isso. */
 function _fechCorr(a){
   const f=Object.assign({},(a&&a.fech)||{}); if(!a||!a.fech)return f;
-  const q=+a.qtd||1, pe=+a.pesoE||0, ps=+f.pesoSaida||0, rend=(+f.rend||0)/100;
-  if(ps>0&&pe>0&&rend>0){ f.arrobasCab=+Math.max(0,(ps*rend-pe*RENDE_ENTRADA)/15).toFixed(2); f.arrobasLote=+(f.arrobasCab*q).toFixed(1); }
+  const q=+a.qtd||1, pe=+a.pesoE||0, at=+a.at||0;
+  /* 03/12 11h26 (ele: "reveja o calculo da MS, da eficiencia"): o peso de saida gravado era @ x 15 / 56,5% (rendimento
+     do cadastro), nao a balanca. Com a pesagem de embarque (pesoVivoPesagem) o peso de saida e a BALANCA, o ganho e
+     balanca - entrada e o rendimento e o REAL (@ do frigorifico x 15 / balanca). A1: 573 kg e 56,0%; A2: 543 kg e 56,4%. */
+  const pv=+a.pvSaida||+f.pesoVivoPesagem||0;
+  if(pv>0&&pe>0){ f.pesoSaida=pv; f.ganho=+(pv-pe).toFixed(1); if(at>0)f.rend=+(at*15/pv*100).toFixed(1); }
+  const ps=+f.pesoSaida||0, rend=(+f.rend||0)/100;
+  if(pe>0&&(at>0||(ps>0&&rend>0))){ f.arrobasCab=+Math.max(0,((at>0?at:ps*rend/15))-pe*RENDE_ENTRADA/15).toFixed(2); f.arrobasLote=+(f.arrobasCab*q).toFixed(1); }
   const S=((a.snap&&a.snap.serie)||[]).filter(function(x){return x&&x.d;});
   const msTot=S.reduce(function(t,x){return t+(+x.ms||0);},0), msRe=msTot>0&&S.length?msTot/q/S.length:null;
   if(msRe&&!(+f.msCabDia>0&&Math.abs(f.msCabDia/msRe-1)<0.25)){ const dias=+a.dias||S.length; f.msCabDia=+msRe.toFixed(2); f.msCabTot=Math.round(msRe*dias); }
@@ -27964,7 +27970,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-arroba-entrada-50</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-saida-balanca</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
