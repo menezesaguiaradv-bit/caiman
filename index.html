@@ -25664,6 +25664,7 @@ function gerarPdfGiro(){
    - cabSuspeita: MS > 25 kg/cab/dia = quantidade de cabecas errada no fechamento (A3 fechado com 7 de 131). */
 /* 03/12/2026: rendimento do boi magro na entrada (ele: "na minha conta era pra ser 150" kg MS/@). */
 const RENDE_ENTRADA=0.50;
+const CUSTO_FIXO_DIA=1.50;   // R$/cab/dia - premissa do relatorio TGC (Confinamento Matos), 03/12/2026
 /* Fechamento gravado corrigido na leitura (nao altera o que esta salvo):
    - @ produzida = (peso de saida x rendimento - peso de entrada x 50%) / 15
    - MS por cabeca refeita pelo total do lote (serie diaria) quando a gravada esta >25% fora (lote fechado com a
@@ -25703,7 +25704,11 @@ function _anaLote(a){
      dividindo o total do lote pela quantidade atual. Nos lotes certos (A1, A2) da o mesmo numero do fechamento. */
   const S0=((a.snap&&a.snap.serie)||[]).filter(function(s){return s&&s.d;});
   const msTot=S0.reduce(function(t,s){return t+(+s.ms||0);},0);
-  const nutri=(+f.custoNutriReal>0)?f.custoNutriReal/q:(+a.cNutri||0), op=+a.cOp||0;
+  const nutri=(+f.custoNutriReal>0)?f.custoNutriReal/q:(+a.cNutri||0);
+  const diasA=+a.dias||Math.max(1,Math.round((new Date(a.dataSaida)-new Date(a.dataEntrada))/864e5));
+  /* 03/12 11h33 (relatorio TGC do Confinamento Matos): custo fixo de R$ 1,50 por cabeca/dia quando o fechamento
+     veio com operacional R$ 0, ate lancar o real. */
+  const opEst=!(+a.cOp>0)&&(a.tipo||"Confinamento")==="Confinamento", op=opEst?CUSTO_FIXO_DIA*diasA:(+a.cOp||0);
   const compra=(+a.cCompra||0)>20000?Math.max(0,(+a.cTot||0)-nutri-op):(+a.cCompra||0);
   const rec=+(a.recTot||a.recV)||0, custo=compra+nutri+op, res=rec-custo;
   const dias=+a.dias||Math.max(1,Math.round((new Date(a.dataSaida)-new Date(a.dataEntrada))/864e5));
@@ -25711,7 +25716,7 @@ function _anaLote(a){
   const rend=(+f.rend||(a.snap&&a.snap.lote&&+a.snap.lote.rend)||52)/100;
   const at=+a.at||0, preco=+a.precoV||0;
   const ok=rec>0&&compra>0;
-  const o={q:q,dias:dias,compra:compra,nutri:nutri,op:op,custo:custo,rec:rec,res:res,ok:ok,pe:pe,ps:ps,at:at,preco:preco,rend:rend*100};
+  const o={opEst:opEst,q:q,dias:dias,compra:compra,nutri:nutri,op:op,custo:custo,rec:rec,res:res,ok:ok,pe:pe,ps:ps,at:at,preco:preco,rend:rend*100};
   o.compraKg=pe>0?compra/pe:null;
   o.margem=ok?res/rec*100:null; o.retorno=ok&&custo>0?res/custo*100:null;
   o.tir=ok?_anaTir(_anaFluxo(o,1,0)):null;
@@ -25768,7 +25773,7 @@ function _anaPaginaLote(doc,a){
   const quebra=function(min){if(y>280-min){doc.addPage();y=18;}};
   const avisos=[];
   if(o.cabSuspeita)avisos.push("Quantidade de cabeças suspeita: fechado com "+o.q+" cabeças, mas o consumo dá "+n1(o.msCab,0)+" kg de MS por cabeça/dia. Corrija a quantidade no Histórico de Abates.");
-  if(o.ok&&!(o.op>0))avisos.push("Operacional R$ 0 neste fechamento (mão de obra, frete, sanidade, Funrural e custos de venda não entraram): resultado acima do real.");
+  if(o.opEst)avisos.push("Operacional não lançado no fechamento: estimado em R$ 1,50 por cabeça/dia (custo fixo do relatório TGC do Confinamento Matos). Troque pelo real quando lançar.");
   if(o.ok)avisos.push("Receita com rendimento de "+n1(o.rend)+"% do cadastro; troque pelo romaneio do frigorífico quando chegar.");
   if(avisos.length){ doc.setFontSize(8.3); const linhas=[].concat.apply([],avisos.map(function(t){return doc.splitTextToSize("! "+t,164);}));
     doc.setFillColor(255,244,229); doc.roundedRect(20,y-4,170,linhas.length*4.2+4,2,2,"F"); doc.setTextColor(122,75,0); doc.setFont("helvetica","normal");
@@ -25776,7 +25781,12 @@ function _anaPaginaLote(doc,a){
   secao("Análise do investimento (por cabeça)");
   y=_pdfLinha(doc,y,"Capital por cabeça (compra + nutrição + operacional)",br(o.custo));
   y=_pdfLinha(doc,y,"Retorno sobre o capital",o.retorno==null?"—":n1(o.retorno)+"% em "+o.dias+" dias");
+  y=_pdfLinha(doc,y,"Operacional"+(o.opEst?" (estimado R$ 1,50/cab/dia)":""),br(o.op));
+  y=_pdfLinha(doc,y,"Rentabilidade ao mês (simples)",o.retorno==null?"—":n1(o.retorno/(o.dias/30),2)+"% ao mês");
   y=_pdfLinha(doc,y,"TIR (fluxo diário, receita no dia do abate)",o.tir?n1(o.tir.m,2)+"% ao mês · "+n1(o.tir.a,0)+"% ao ano":"—");
+  y=_pdfLinha(doc,y,"Custo diário (nutrição + operacional)","R$ "+n1((o.nutri+o.op)/o.dias,2)+"/cab/dia");
+  y=_pdfLinha(doc,y,"Composição do custo",o.custo>0?"compra "+n1(o.compra/o.custo*100)+"% · nutrição "+n1(o.nutri/o.custo*100)+"% · operacional "+n1(o.op/o.custo*100)+"%":"—");
+  y=_pdfLinha(doc,y,"Preço da @ na compra (entrada a 50%) · venda",o.arrEnt>0?"R$ "+n1(o.compra/o.arrEnt,2)+" · R$ "+n1(o.preco,2):"—");
   y=_pdfLinha(doc,y,"Payback",o.ok?o.dias+" dias (o dinheiro volta na venda)":"—");
   y=_pdfLinha(doc,y,"Custo da @ produzida",br(o.custoArrProd));
   y=_pdfLinha(doc,y,"Preço da @ que empata",o.equil?br(o.equil)+(o.folga!=null?" (folga de "+n1(o.folga,0)+"% sobre a venda)":""):"—");
@@ -25785,7 +25795,11 @@ function _anaPaginaLote(doc,a){
   y+=4; y=_anaBarras(doc,y,o); y+=3; quebra(60);
   secao("Consumo por cabeça e custo de nutrição");
   y=_pdfLinha(doc,y,"Matéria natural por cabeça",o.mnCab?n1(o.mnCab,2)+" kg/dia":"—");
-  y=_pdfLinha(doc,y,"Matéria seca por cabeça",o.msCab?n1(o.msCab,2)+" kg/dia":"—");
+  y=_pdfLinha(doc,y,"Matéria seca por cabeça",o.msCab?n1(o.msCab,2)+" kg/dia · "+n1(o.msCiclo,0)+" kg no ciclo":"—");
+  y=_pdfLinha(doc,y,"Ganho no período (GTP)",o.ps>0&&o.pe>0?n1(o.ps-o.pe)+" kg · "+n1(o.arrProd,2)+" @/cab · "+n1(o.arrProd*o.q,0)+" @ no lote":"—");
+  y=_pdfLinha(doc,y,"Conversão · eficiência alimentar",o.conv?n1(o.conv,2)+" kg MS/kg ganho · "+n1(1/o.conv,3)+" kg ganho/kg MS":"—");
+  y=_pdfLinha(doc,y,"Eficiência biológica",o.msArroba?n1(o.msArroba,1)+" kg MS/@ produzida":"—");
+  y=_pdfLinha(doc,y,"Diárias",(o.q*o.dias).toLocaleString("pt-BR")+" (cabeças × dias)");
   y=_pdfLinha(doc,y,"MS em % do peso vivo (média entre entrada e saída)",o.msPv?n1(o.msPv,2)+"% (peso médio "+n1(o.pvMed,0)+" kg)":"—");
   y=_pdfLinha(doc,y,"Custo de nutrição por cabeça",o.nutDia?"R$ "+n1(o.nutDia,2)+"/dia · "+br(o.nutri)+" no ciclo":"—");
   y=_pdfLinha(doc,y,"Custo da matéria seca",o.rsKgMs?"R$ "+n1(o.rsKgMs,2)+"/kg de MS":"—");
@@ -25954,14 +25968,14 @@ function gerarPdfAbate(id){
   secao("Financeiro (por cabeça)");
   y=_pdfLinha(doc,y,"Custo do boi (compra)",brl(a.cCompra||0));
   y=_pdfLinha(doc,y,"Nutrição"+(oA.nutriRefeita?" (custo real do lote ÷ "+qtd+" cab)":""),brl(oA.nutriRefeita?oA.nutri:(a.cNutri||0)));
-  y=_pdfLinha(doc,y,"Operacional",brl(a.cOp||0));
-  y=_pdfLinha(doc,y,"Custo total",brl(oA.nutriRefeita?(a.cTot||0)-(a.cNutri||0)+oA.nutri:(a.cTot||0)));
+  y=_pdfLinha(doc,y,"Operacional"+(oA.opEst?" (estimado R$ 1,50/cab/dia)":""),brl(oA.op));
+  y=_pdfLinha(doc,y,"Custo total",brl(oA.custo));
   y=_pdfLinha(doc,y,"Receita da venda (@ × preço)",brl(a.recV||0));
   if(a.proap)y=_pdfLinha(doc,y,"Ágio / pró-aprova",brl(a.proap));
   if(a.hedge)y=_pdfLinha(doc,y,"Resultado do hedge",brl(a.hedge));
   y=_pdfLinha(doc,y,"Receita total",brl(a.recTot||0));
-  const res=oA.nutriRefeita?(a.res||0)+(a.cNutri||0)-oA.nutri:(a.res||0);const resLote=res*qtd;
-  const kM=(a.res&&oA.nutriRefeita)?res/a.res:1;
+  const res=oA.ok?oA.res:(a.res||0);const resLote=res*qtd;
+  const kM=a.res?res/a.res:1;
   y=_pdfLinha(doc,y,"Margem no ciclo",n1((a.mPer||0)*kM*100)+"%");
   y=_pdfLinha(doc,y,"Margem ao mês / ao ano",n1((a.mMes||0)*kM*100)+"% / "+n1((a.mAno||0)*kM*100)+"%");
   y+=3;quebra(30);
@@ -27970,7 +27984,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-saida-balanca</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-premissas-tgc</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
