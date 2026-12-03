@@ -25694,7 +25694,8 @@ function _anaLote(a){
   o.custoArrProd=o.arrProd>0.1?(nutri+op)/o.arrProd:null;
   o.equil=ok&&at>0?custo/at:null; o.folga=o.equil&&preco?(1-o.equil/preco)*100:null;
   o.valoriz=ok&&preco&&o.arrEnt!=null?o.arrEnt*preco-compra:null; o.engorda=o.valoriz!=null?res-o.valoriz:null;
-  o.msCab=msTot>0&&S0.length?msTot/q/S0.length:(+f.msCabDia||null);
+  const msRe=msTot>0&&S0.length?msTot/q/S0.length:null;   // so refaz quando o guardado esta muito fora (>25%)
+  o.msCab=(+f.msCabDia>0&&(!msRe||Math.abs(f.msCabDia/msRe-1)<0.25))?+f.msCabDia:msRe;
   o.msCiclo=o.msCab?o.msCab*dias:null; o.msArroba=o.msCiclo&&+f.arrobasCab>0?o.msCiclo/f.arrobasCab:null; o.conv=o.msCiclo&&+f.ganho>0?o.msCiclo/f.ganho:null;
   o.nutriApp=+a.cNutri||0; o.nutriRefeita=Math.abs(o.nutriApp-nutri)>1;
   o.pvMed=pe>0?(pe+(ps>0?ps:pe))/2:null;
