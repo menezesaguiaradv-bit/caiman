@@ -4518,6 +4518,7 @@ async function pullSupabase(allowReplace=false){
     _syncSignature=_dataSignature();
     localStorage.setItem("_cag_deletions_v2","[]");
     _basesLimpar();   // 04/11: o aparelho agora e igual ao servidor
+    try{_custoJaAjustado=false;}catch(e){}   // 04/12: cargas novas da Saicon -> refaz preco dos ingredientes e custo das dietas
     localStorage.setItem("caiman_sync_pend","0");
     if(_pontoMergeVisto)localStorage.setItem("_ponto_merge_v1","1");
     if(_pontoMergePend){try{marcarPendente();}catch(e){}}   // sobe a uniao no proximo envio
@@ -14002,9 +14003,54 @@ function setIngredientes(v){localStorage.setItem("caiman_ingredientes",JSON.stri
    projecao de custo — em 1.333 cabecas, centavos viram centenas de reais/dia.
    Aqui o app confere sozinho a cada leitura e corrige o que divergir. */
 var _custoJaAjustado=false;
+/* 04/12/2026 (ele: "o preco da dieta esta sendo atualizado quando vai dando entrada na saicon?" - nao estava):
+   a aba Dietas usava o preco do cadastro de ingredientes do app, que so mudava com compra lancada no app,
+   enquanto o custo dos tratos (fechamento, painel, PDFs) vem do preco da Saicon. Bagaco estava R$ 0,28 no app
+   e R$ 0,3145 na Saicon; casca R$ 0,81 x R$ 0,8899. Regra dele: a Saicon manda no custo dos insumos.
+   Aqui o cadastro do ingrediente passa a seguir o preco que a Saicon usou na carga mais recente de cada
+   ingrediente (custo real / kg carregado, ingredientes e componentes de premix). Casamento por nome exato
+   (sem acento/maiuscula); ingrediente que a Saicon nao carregou fica como esta. */
+function _nomeIngNorm(t){return String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/\s+/g," ").trim();}
+function _precosSaiconIngredientes(){
+  const cargas=getCargas();
+  if(!Array.isArray(cargas)||!cargas.length)return {};
+  const ult={};   // nome normalizado -> {data, kg, r}
+  cargas.forEach(function(c){
+    if(!c||!c.data)return;
+    [].concat(c.ings||[],c.premix||[]).forEach(function(i){
+      const kg=parseFloat(i&&i.carr)||0, r=parseFloat(i&&i.cReal);
+      if(!(kg>0)||!isFinite(r)||r<0)return;
+      const k=_nomeIngNorm(i.nome); if(!k)return;
+      const u=ult[k];
+      if(!u||String(c.data)>u.data){ult[k]={data:String(c.data),kg:kg,r:r};}
+      else if(String(c.data)===u.data){u.kg+=kg;u.r+=r;}
+    });
+  });
+  const out={};
+  Object.keys(ult).forEach(function(k){const u=ult[k];if(u.kg>0)out[k]={preco:+(u.r/u.kg).toFixed(4),data:u.data};});
+  return out;
+}
+function _sincPrecoSaiconIngredientes(){
+  try{
+    const ps=_precosSaiconIngredientes(); if(!Object.keys(ps).length)return 0;
+    const ings=JSON.parse(localStorage.getItem("caiman_ingredientes")||"[]");
+    let mudou=0;
+    ings.forEach(function(ing){
+      const p=ps[_nomeIngNorm(ing&&ing.nome)]; if(!p)return;
+      if(Math.abs((parseFloat(ing.preco)||0)-p.preco)>0.00005){
+        console.log("[preco Saicon] "+ing.nome+": "+ing.preco+" -> "+p.preco+" (carga de "+p.data+")");
+        ing.preco=p.preco; mudou++;
+      }
+      if(ing.precoSaicon!==p.data){ing.precoSaicon=p.data; mudou+=0;}
+    });
+    if(mudou)localStorage.setItem("caiman_ingredientes",JSON.stringify(ings));
+    return mudou;
+  }catch(e){console.warn("preco Saicon:",e);return 0;}
+}
 function _recalcCustoDietas(){
   if(_custoJaAjustado)return;
   _custoJaAjustado=true;
+  _sincPrecoSaiconIngredientes();
   try{
     const ds=JSON.parse(localStorage.getItem("caiman_dietas")||"[]");
     const ingsAll=JSON.parse(localStorage.getItem("caiman_ingredientes")||"[]");
@@ -14238,7 +14284,11 @@ function renderDietas(){
   const empty=document.getElementById("dietas-empty");
   if(!dietas.length){if(lista)lista.innerHTML="";if(empty)empty.style.display="block";return;}
   if(empty)empty.style.display="none";
-  if(lista)lista.innerHTML=dietas.map(d=>{
+  /* de onde vem o preco: Saicon (carga mais recente de cada ingrediente) */
+  const _datasSaicon=ings.map(function(i){return i.precoSaicon;}).filter(Boolean).sort();
+  const _notaPreco=_datasSaicon.length?'<div style="font-size:11.5px;color:#666;margin:0 0 8px">Preços dos ingredientes pela Saicon (carga mais recente de cada um, até '+
+    _datasSaicon[_datasSaicon.length-1].split("-").reverse().join("/")+'). Atualiza sozinho quando o robô traz cargas novas.</div>':"";
+  if(lista)lista.innerHTML=_notaPreco+dietas.map(d=>{
     const itensTxt=d.itens.map(it=>{
       const ing=ings.find(i=>i.id===it.ingId);
       return (ing?ing.nome:'<span style="color:#C62828">ingrediente removido</span>')+": <b>"+it.qty.toFixed(2).replace(".",",")+" kg</b>";
@@ -28138,7 +28188,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.03-operacional-conag</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.04-preco-saicon</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
