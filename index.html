@@ -3651,7 +3651,11 @@ const chavesCompartilhadas=["caiman_ingredientes","caiman_dietas","caiman_custos
       const conta=function(t){try{const v=JSON.parse(t||"null");return Array.isArray(v)?v.length:(v&&typeof v==="object"?Object.keys(v).length:0);}catch(e){return 0;}};
       for(let i=linhas.length-1;i>=0;i--){
         const nr=conta(rem[linhas[i].id]),nl=conta(linhas[i].dados);
-        if(nr>=20&&nl<nr*0.7){console.warn("sync: "+linhas[i].id+" nao subiu (aparelho "+nl+" x servidor "+nr+")");linhas.splice(i,1);}
+        if(nr>=20&&nl<nr*0.7){console.warn("sync: "+linhas[i].id+" nao subiu (aparelho "+nl+" x servidor "+nr+")");linhas.splice(i,1);continue;}
+        /* 08/12: chave igual a do servidor nao sobe de novo. Antes subia tudo num POST so
+           (cargas de ~1,6 MB + pesagens + dietas...) e, na internet fraca da fazenda, o
+           celular nao conseguia mandar ("nao estou conseguindo enviar dados"). */
+        if(rem[linhas[i].id]===linhas[i].dados)linhas.splice(i,1);
       }
     }else throw new Error("HTTP "+rr.status);
   }catch(e){throw new Error("Envio bloqueado: não consegui conferir o servidor antes de subir ("+String(e&&e.message||e)+").");}
@@ -3670,7 +3674,17 @@ const chavesCompartilhadas=["caiman_ingredientes","caiman_dietas","caiman_custos
   const _limpas=Object.keys(_porId).map(function(k){return _porId[k];});
   if(_limpas.length!==linhas.length)
     console.warn("sync: "+(linhas.length-_limpas.length)+" chave(s) repetida(s) na lista de sync — ignorada(s)");
-  await upsertEmLotes("dados_v2",_limpas);
+  /* 08/12: dados_v2 sobe em fatias de ate ~300 KB (cargas sozinha), com uma nova
+     tentativa por fatia. Um POST de varios MB caia na rede do celular. */
+  {
+    let fatia=[],tam=0;const fatias=[];
+    for(const l of _limpas){const t=(l.dados||"").length;if(fatia.length&&tam+t>300000){fatias.push(fatia);fatia=[];tam=0;}fatia.push(l);tam+=t;}
+    if(fatia.length)fatias.push(fatia);
+    for(const f of fatias){
+      try{await upsertEmLotes("dados_v2",f);}
+      catch(e){await new Promise(function(r){setTimeout(r,1500);});await upsertEmLotes("dados_v2",f);}
+    }
+  }
 
   // Marcador de versão: é ele que avisa os outros aparelhos que há dados novos
   const meta={ts:Date.now(),dev:_devId(),usuario:uid};
@@ -28188,7 +28202,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.04-preco-saicon</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.08-envio-leve</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
