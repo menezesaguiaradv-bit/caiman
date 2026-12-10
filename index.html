@@ -27334,27 +27334,14 @@ function calcularViabilidade(){
         (qtd>0?lin("Lote ("+qtd.toLocaleString("pt-BR")+" animais)",brl(_ni.custoPeriodo*qtd)):"")
       ))))+
     '</div>';
-  /* bloco "Custo de cada arroba do boi gordo" (10/12) */
+  /* 10/12: custo da @ e boi magro p/ empatar viram LINHAS (ele: "o quadrado ficou ruim,
+     coloque em uma linha igual as outras; verde se positivo, vermelho se negativo") */
   var _f0=function(v,c){return v.toLocaleString("pt-BR",{minimumFractionDigits:c,maximumFractionDigits:c});};
-  var _dif=precoV-breakeven, _lucro=_dif>=0;
-  var _arrLiq=arrobaSaida*(1-cvPct);
-  var blocoArroba=breakeven>0?('<div style="background:#23432D;border-radius:12px;padding:16px;margin-bottom:10px;text-align:center;color:#fff">'+
-      '<div style="font-size:11px;letter-spacing:2px;color:#B8944F;font-weight:700">CUSTO DE CADA ARROBA DO BOI GORDO</div>'+
-      '<div style="font-size:38px;font-weight:800;margin:6px 0">'+brl(breakeven)+' / @</div>'+
-      '<div style="font-size:12.5px;color:#dfe8dc">'+brl(custoTotal)+' ÷ '+_f0(arrobaSaida,1)+' @'+(cvPct>0?' × (1 − '+_f0(cvPct*100,2)+'% de custos de venda)':'')+' = '+brl(breakeven)+' por arroba</div>'+
-      '<div style="display:flex;margin:12px 0 6px;border-radius:8px;overflow:hidden;font-size:12px;font-weight:700">'+
-        '<div style="flex:1;background:#C62828;padding:7px">PREJUÍZO</div><div style="flex:0 0 auto;background:#F7F4EC;color:#23432D;padding:7px 12px">'+brl(breakeven)+'</div><div style="flex:1;background:#2E7D32;padding:7px">LUCRO</div></div>'+
-      '<div style="font-size:12.5px">Para ter lucro, o boi precisa ser vendido acima de <b>'+brl(breakeven)+'</b> a arroba. '+
-        'Vendendo a '+brl(precoV)+', '+(_lucro?'sobram <b style="color:#A5D6A7">':'faltam <b style="color:#EF9A9A">')+brl(Math.abs(_dif))+' por @</b> ('+(_lucro?'+':'−')+brl(Math.abs(_dif)*_arrLiq)+' por cabeça).</div>'+
-      /* 10/12 (ele: "quero que apareca quanto pode pagar no boi magro para o breakeven") */
-      (breakevenCompra>0?('<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.2)">'+
-        '<div style="font-size:11px;letter-spacing:2px;color:#B8944F;font-weight:700">QUANTO PODE PAGAR NO BOI MAGRO PARA EMPATAR</div>'+
-        '<div style="font-size:28px;font-weight:800;margin:4px 0">'+brl(breakevenCompra)+' / kg</div>'+
-        '<div style="font-size:12.5px;color:#dfe8dc">'+brl(breakevenCompra*pesoE)+' por cabeça ('+_f0(pesoE,0)+' kg), antes de comissão e frete · vendendo a '+brl(precoV)+'/@. '+
-        (precoC>0?('Você está pagando '+brl(precoC)+'/kg: '+(precoC<=breakevenCompra?'<b style="color:#A5D6A7">'+brl(breakevenCompra-precoC)+'/kg abaixo do limite</b>':'<b style="color:#EF9A9A">'+brl(precoC-breakevenCompra)+'/kg acima do limite</b>')+'.'):'')+'</div>'+
-      '</div>'):'')+
-    '</div>'):'';
-  box.innerHTML=blocoNutri+blocoArroba+
+  function linCor(lb,vl,bom){
+    return '<div style="display:flex;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f0f0f0;font-size:13px">'+
+      '<span style="color:#666">'+lb+'</span><span style="font-weight:700;color:'+(bom?'var(--v)':'#C62828')+'">'+vl+'</span></div>';
+  }
+  box.innerHTML=blocoNutri+
     '<div style="background:#f8f8f5;border-radius:10px;padding:14px">'+
       '<div style="font-size:12px;font-weight:700;color:var(--v);text-transform:uppercase;margin-bottom:8px">Resultado por animal</div>'+
       lin(calcTipo==="Semi-Confinamento"?"Dias no semi":"Dias de confinamento",dias+" dias")+
@@ -27367,8 +27354,8 @@ function calcularViabilidade(){
       lin("Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro))+
       lin("Custo total (compra+nutri+op+juros)",brl(custoTotal))+
       (cvPct>0?lin("Custos de venda ("+_f0(cvPct*100,2)+"% da receita)",brl(custoVenda)):"")+
-      lin("Custo de cada @ do boi gordo (break-even)",brl(breakeven))+
-      lin("Preço máx. do animal p/ empatar (R$/kg)",breakevenCompra>0?brl(breakevenCompra):"—")+
+      (breakeven>0?linCor("Custo de cada @ do boi gordo",brl(breakeven)+" / @",precoV>=breakeven):lin("Custo de cada @ do boi gordo","—"))+
+      (breakevenCompra>0?linCor("Pode pagar no boi magro p/ empatar",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)):lin("Pode pagar no boi magro p/ empatar","—"))+
       lin("Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"—")+
       lin("Diária do animal",(diariaManual>0?diariaManual:diariaAuto)>0?brl(diariaManual>0?diariaManual:diariaAuto)+" / dia"+(diariaManual>0?" (editada)":""):"—")+
       (usaMS&&consumoMSciclo>0?lin("Consumo MS no ciclo",Math.round(consumoMSciclo).toLocaleString("pt-BR")+" kg"):"")+
@@ -27493,26 +27480,6 @@ function exportarPDFViabilidade(){
   y=_pdfLinha(doc,y,"Custo operacional (por animal)",brl(op));
   y=_pdfLinha(doc,y,"Preço de venda (R$/@)",brl(precoV));
   y=_pdfLinha(doc,y,"Rendimento de carcaça",rend.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%");
-  /* 10/12: o custo de cada arroba em destaque, logo depois dos dados */
-  (function(){
-    var pv=(pesoE+gmd*dias), arr=(pv*rend/100)/15;
-    var cvp=(document.getElementById("calc-cvenda")?cv("calc-cvenda"):0)/100;
-    var nu=(usaMS&&consumoMSdia>0&&customs>0)?(consumoMSdia*customs*dias):(_semiPdf?_calcNutriSemi(dias):_calcNutriInfo(dias,qtd).custoPeriodo);
-    var el=document.getElementById("calc-diaria"), dm=(el&&el.dataset.editado==="1")?(parseFloat(el.value)||0):0;
-    var eng=dm>0?dm*dias:nu+op, c=_calcCompra(pesoE,precoC), jr=(cv("calc-juros")||0);
-    var tot=c.total+eng+c.total*(jr/100)*(dias/365), be=(arr>0&&cvp<1)?tot/(arr*(1-cvp)):0;
-    if(!(be>0))return;
-    y+=3; doc.setFillColor(35,67,45); doc.roundedRect(20,y,170,30,3,3,"F");
-    doc.setTextColor(184,148,79); doc.setFont("helvetica","bold"); doc.setFontSize(8); doc.text("CUSTO DE CADA ARROBA DO BOI GORDO",105,y+7,{align:"center"});
-    doc.setTextColor(255,255,255); doc.setFontSize(20); doc.text(brl(be)+" / @",105,y+17,{align:"center"});
-    doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
-    doc.text(brl(tot)+" / "+arr.toLocaleString("pt-BR",{maximumFractionDigits:1})+" @"+(cvp>0?" x (1 - "+(cvp*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"% de custos de venda)":"")+" = "+brl(be)+" por arroba",105,y+25,{align:"center"});
-    y+=36; doc.setTextColor(0,0,0);
-    /* 10/12: quanto pode pagar no boi magro para empatar */
-    var rec=arr*precoV, fj=1+(jr/100)*(dias/365), bc=_calcBreakevenCompra(rec*(1-cvp),eng,fj,pesoE,c);
-    if(bc>0){ y=_pdfLinha(doc,y,"Quanto pode pagar no boi magro para empatar",brl(bc)+" / kg  ("+brl(bc*pesoE)+" por cabeça)"); y+=2; }
-  })();
-
   // Custo da nutricao (25/11): no semi, consumo em MN e preco da racao
   (function(){
     var ni=_calcNutriInfo(dias,qtd), k=function(v,c){return v.toLocaleString("pt-BR",{minimumFractionDigits:c,maximumFractionDigits:c});};
@@ -27559,8 +27526,12 @@ function exportarPDFViabilidade(){
   y=_pdfLinha(doc,y,"Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro));
   y=_pdfLinha(doc,y,"Custo total (compra+nutri+op+juros)",brl(custoTotal));
   if(cvPct>0)y=_pdfLinha(doc,y,"Custos de venda ("+(cvPct*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"% da receita)",brl(custoVenda));
-  y=_pdfLinha(doc,y,"Custo de cada @ do boi gordo (break-even)",brl(breakeven));
-  y=_pdfLinha(doc,y,"Preço máx. do animal p/ empatar (R$/kg)",breakevenCompra>0?brl(breakevenCompra):"-");
+  /* 10/12: verde se a venda passa do custo da @ / se o preco pago esta abaixo do limite; vermelho se nao */
+  (function(){
+    var lc=function(lb,vl,bom){var y0=y;y=_pdfLinha(doc,y,lb,"");doc.setFont("helvetica","bold");doc.setFontSize(9.5);doc.setTextColor(bom?46:198,bom?125:40,bom?50:40);doc.text(String(vl),187,y0,{align:"right"});doc.setTextColor(40,40,40);};
+    if(breakeven>0)lc("Custo de cada @ do boi gordo",brl(breakeven)+" / @",precoV>=breakeven); else y=_pdfLinha(doc,y,"Custo de cada @ do boi gordo","-");
+    if(breakevenCompra>0)lc("Pode pagar no boi magro p/ empatar",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)); else y=_pdfLinha(doc,y,"Pode pagar no boi magro p/ empatar","-");
+  })();
   y=_pdfLinha(doc,y,"Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"-");
   y=_pdfLinha(doc,y,"Receita na venda",brl(receita));
   y=_pdfLinha(doc,y,"Resultado",(positivo?"+":"")+brl(resultado));
@@ -28284,7 +28255,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-magro-empate</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-linhas-arroba</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
