@@ -26945,7 +26945,8 @@ function abrirCalculadora(){
         '<div class="field"><label>Preço da @ de venda (R$)</label><input type="number" id="calc-precov" step="0.01" value="320.00" oninput="calcularViabilidade()"></div>'+
         '<div class="field"><label>Rendimento de carcaça (%)</label><input type="number" id="calc-rend" step="0.1" value="56.5" oninput="calcularViabilidade()"></div>'+
       '</div>'+
-      '<div style="display:grid;grid-template-columns:1fr;gap:10px;margin-top:10px">'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">'+
+        '<div class="field"><label>Custos de venda (% da receita)</label><input type="number" id="calc-cvenda" step="0.01" value="2.29" oninput="calcularViabilidade()"><small>Funrural/Senar, comissão e frete de venda (média do CONAG: 2,29%)</small></div>'+
         '<div class="field"><label>Margem anual desejada (%)</label><input type="number" id="calc-margdes" step="0.1" value="40" oninput="calcularViabilidade()"></div>'+
       '</div>'+
       '<div id="calc-resultado" style="margin-top:16px"></div>'+
@@ -27246,9 +27247,14 @@ function calcularViabilidade(){
   // peso abatido em @ = (peso vivo x rendimento%) / 15
   const arrobaSaida=(pesoSaida*rend/100)/15;
   const receita=arrobaSaida*precoV;
-  const resultado=receita-custoTotal;
-  // break-even: preco da @ que faz a operacao empatar
-  const breakeven=arrobaSaida>0?(custoTotal/arrobaSaida):0;
+  /* 10/12 (ele, vendo um video: "custo de cada arroba do boi gordo = custo ÷ @"):
+     custos de venda (Funrural/Senar, comissao, frete; padrao 2,29% do CONAG) entram
+     no resultado e no custo da @. Custo da @ = custo total ÷ (@ × (1 - % venda)). */
+  const cvPct=(document.getElementById("calc-cvenda")?cv("calc-cvenda"):0)/100;
+  const custoVenda=receita*cvPct;
+  const resultado=receita-custoTotal-custoVenda;
+  // break-even: preco da @ que faz a operacao empatar (= custo de cada arroba do boi gordo)
+  const breakeven=(arrobaSaida>0&&cvPct<1)?(custoTotal/(arrobaSaida*(1-cvPct))):0;
   // custo da @ produzida: custo de engorda / arrobas ganhas no confinamento
   const arrobaEntrada=(pesoE*rend/100)/15;
   const arrobaGanha=arrobaSaida-arrobaEntrada;
@@ -27265,13 +27271,13 @@ function calcularViabilidade(){
        p = (receita - nutri - op) / (pesoE * fatorJuro)
      Assim este indicador passa a considerar o juro, igual ao break-even da @. */
   const fatorJuro=1+(jurosAa/100)*(dias/365);
-  const breakevenCompra=_calcBreakevenCompra(receita,custoEngordaCiclo,fatorJuro,pesoE,cp);
+  const breakevenCompra=_calcBreakevenCompra(receita-custoVenda,custoEngordaCiclo,fatorJuro,pesoE,cp);
   // preco de NDF para garantir a margem ANUAL desejada
   // 1) desanualizar: margem do periodo = (1+margAnual)^(dias/365) - 1
   const mAnualDes=margDes/100;
   const mPeriodoDes=(dias>0)?(Math.pow(1+mAnualDes,dias/365)-1):0;
   // 2) margem do periodo = resultado/receita  =>  receita = custoTotal/(1-margPeriodo)
-  const receitaAlvo=(mPeriodoDes<1)?(custoTotal/(1-mPeriodoDes)):0;
+  const receitaAlvo=(mPeriodoDes+cvPct<1)?(custoTotal/(1-mPeriodoDes-cvPct)):0;
   const ndfMargem=(arrobaSaida>0&&receitaAlvo>0)?(receitaAlvo/arrobaSaida):0;
   
   // margens
@@ -27328,7 +27334,20 @@ function calcularViabilidade(){
         (qtd>0?lin("Lote ("+qtd.toLocaleString("pt-BR")+" animais)",brl(_ni.custoPeriodo*qtd)):"")
       ))))+
     '</div>';
-  box.innerHTML=blocoNutri+
+  /* bloco "Custo de cada arroba do boi gordo" (10/12) */
+  var _f0=function(v,c){return v.toLocaleString("pt-BR",{minimumFractionDigits:c,maximumFractionDigits:c});};
+  var _dif=precoV-breakeven, _lucro=_dif>=0;
+  var _arrLiq=arrobaSaida*(1-cvPct);
+  var blocoArroba=breakeven>0?('<div style="background:#23432D;border-radius:12px;padding:16px;margin-bottom:10px;text-align:center;color:#fff">'+
+      '<div style="font-size:11px;letter-spacing:2px;color:#B8944F;font-weight:700">CUSTO DE CADA ARROBA DO BOI GORDO</div>'+
+      '<div style="font-size:38px;font-weight:800;margin:6px 0">'+brl(breakeven)+' / @</div>'+
+      '<div style="font-size:12.5px;color:#dfe8dc">'+brl(custoTotal)+' ÷ '+_f0(arrobaSaida,1)+' @'+(cvPct>0?' × (1 − '+_f0(cvPct*100,2)+'% de custos de venda)':'')+' = '+brl(breakeven)+' por arroba</div>'+
+      '<div style="display:flex;margin:12px 0 6px;border-radius:8px;overflow:hidden;font-size:12px;font-weight:700">'+
+        '<div style="flex:1;background:#C62828;padding:7px">PREJUÍZO</div><div style="flex:0 0 auto;background:#F7F4EC;color:#23432D;padding:7px 12px">'+brl(breakeven)+'</div><div style="flex:1;background:#2E7D32;padding:7px">LUCRO</div></div>'+
+      '<div style="font-size:12.5px">Para ter lucro, o boi precisa ser vendido acima de <b>'+brl(breakeven)+'</b> a arroba. '+
+        'Vendendo a '+brl(precoV)+', '+(_lucro?'sobram <b style="color:#A5D6A7">':'faltam <b style="color:#EF9A9A">')+brl(Math.abs(_dif))+' por @</b> ('+(_lucro?'+':'−')+brl(Math.abs(_dif)*_arrLiq)+' por cabeça).</div>'+
+    '</div>'):'';
+  box.innerHTML=blocoNutri+blocoArroba+
     '<div style="background:#f8f8f5;border-radius:10px;padding:14px">'+
       '<div style="font-size:12px;font-weight:700;color:var(--v);text-transform:uppercase;margin-bottom:8px">Resultado por animal</div>'+
       lin(calcTipo==="Semi-Confinamento"?"Dias no semi":"Dias de confinamento",dias+" dias")+
@@ -27340,7 +27359,8 @@ function calcularViabilidade(){
       lin("Custo de compra (animal+comissão+frete)",brl(custoCompra))+
       lin("Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro))+
       lin("Custo total (compra+nutri+op+juros)",brl(custoTotal))+
-      lin("Break-even (preço da @)",brl(breakeven))+
+      (cvPct>0?lin("Custos de venda ("+_f0(cvPct*100,2)+"% da receita)",brl(custoVenda)):"")+
+      lin("Custo de cada @ do boi gordo (break-even)",brl(breakeven))+
       lin("Preço máx. do animal p/ empatar (R$/kg)",breakevenCompra>0?brl(breakevenCompra):"—")+
       lin("Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"—")+
       lin("Diária do animal",(diariaManual>0?diariaManual:diariaAuto)>0?brl(diariaManual>0?diariaManual:diariaAuto)+" / dia"+(diariaManual>0?" (editada)":""):"—")+
@@ -27424,8 +27444,10 @@ function exportarPDFViabilidade(){
   const custoTotal=custoCompra+custoEngordaCiclo+custoFinanceiro;
   const arrobaSaida=(pesoSaida*rend/100)/15;
   const receita=arrobaSaida*precoV;
-  const resultado=receita-custoTotal;
-  const breakeven=arrobaSaida>0?(custoTotal/arrobaSaida):0;
+  const cvPct=(document.getElementById("calc-cvenda")?cv("calc-cvenda"):0)/100;
+  const custoVenda=receita*cvPct;
+  const resultado=receita-custoTotal-custoVenda;
+  const breakeven=(arrobaSaida>0&&cvPct<1)?(custoTotal/(arrobaSaida*(1-cvPct))):0;
   const arrobaEntrada=(pesoE*rend/100)/15;
   const arrobaGanha=arrobaSaida-arrobaEntrada;
   const custoArrobaProd=arrobaGanha>0?(custoEngordaCiclo/arrobaGanha):0;
@@ -27435,10 +27457,10 @@ function exportarPDFViabilidade(){
   /* 11/10: o PDF dividia (receita - engorda) pelo peso e ignorava o juro —
      dava R$ 15,19 onde a tela dava 14,59. Agora usa a mesma conta da tela. */
   const fatorJuro=1+(jurosAa/100)*(dias/365);
-  const breakevenCompra=_calcBreakevenCompra(receita,custoEngordaCiclo,fatorJuro,pesoE,cp);
+  const breakevenCompra=_calcBreakevenCompra(receita-custoVenda,custoEngordaCiclo,fatorJuro,pesoE,cp);
   const mAnualDes=margDes/100;
   const mPeriodoDes=(dias>0)?(Math.pow(1+mAnualDes,dias/365)-1):0;
-  const receitaAlvo=(mPeriodoDes<1)?(custoTotal/(1-mPeriodoDes)):0;
+  const receitaAlvo=(mPeriodoDes+cvPct<1)?(custoTotal/(1-mPeriodoDes-cvPct)):0;
   const ndfMargem=(arrobaSaida>0&&receitaAlvo>0)?(receitaAlvo/arrobaSaida):0;
   const mPeriodo=receita>0?(resultado/receita):0;
   const mMes=(receita>0&&dias>0)?(Math.pow(resultado/receita+1,30.44/dias)-1):0;
@@ -27464,6 +27486,22 @@ function exportarPDFViabilidade(){
   y=_pdfLinha(doc,y,"Custo operacional (por animal)",brl(op));
   y=_pdfLinha(doc,y,"Preço de venda (R$/@)",brl(precoV));
   y=_pdfLinha(doc,y,"Rendimento de carcaça",rend.toLocaleString("pt-BR",{maximumFractionDigits:1})+"%");
+  /* 10/12: o custo de cada arroba em destaque, logo depois dos dados */
+  (function(){
+    var pv=(pesoE+gmd*dias), arr=(pv*rend/100)/15;
+    var cvp=(document.getElementById("calc-cvenda")?cv("calc-cvenda"):0)/100;
+    var nu=(usaMS&&consumoMSdia>0&&customs>0)?(consumoMSdia*customs*dias):(_semiPdf?_calcNutriSemi(dias):_calcNutriInfo(dias,qtd).custoPeriodo);
+    var el=document.getElementById("calc-diaria"), dm=(el&&el.dataset.editado==="1")?(parseFloat(el.value)||0):0;
+    var eng=dm>0?dm*dias:nu+op, c=_calcCompra(pesoE,precoC), jr=(cv("calc-juros")||0);
+    var tot=c.total+eng+c.total*(jr/100)*(dias/365), be=(arr>0&&cvp<1)?tot/(arr*(1-cvp)):0;
+    if(!(be>0))return;
+    y+=3; doc.setFillColor(35,67,45); doc.roundedRect(20,y,170,30,3,3,"F");
+    doc.setTextColor(184,148,79); doc.setFont("helvetica","bold"); doc.setFontSize(8); doc.text("CUSTO DE CADA ARROBA DO BOI GORDO",105,y+7,{align:"center"});
+    doc.setTextColor(255,255,255); doc.setFontSize(20); doc.text(brl(be)+" / @",105,y+17,{align:"center"});
+    doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
+    doc.text(brl(tot)+" / "+arr.toLocaleString("pt-BR",{maximumFractionDigits:1})+" @"+(cvp>0?" x (1 - "+(cvp*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"% de custos de venda)":"")+" = "+brl(be)+" por arroba",105,y+25,{align:"center"});
+    y+=36; doc.setTextColor(0,0,0);
+  })();
 
   // Custo da nutricao (25/11): no semi, consumo em MN e preco da racao
   (function(){
@@ -27510,7 +27548,8 @@ function exportarPDFViabilidade(){
   y=_pdfLinha(doc,y,"Custo de compra (animal+comissão+frete)",brl(custoCompra));
   y=_pdfLinha(doc,y,"Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro));
   y=_pdfLinha(doc,y,"Custo total (compra+nutri+op+juros)",brl(custoTotal));
-  y=_pdfLinha(doc,y,"Break-even (preço da @)",brl(breakeven));
+  if(cvPct>0)y=_pdfLinha(doc,y,"Custos de venda ("+(cvPct*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"% da receita)",brl(custoVenda));
+  y=_pdfLinha(doc,y,"Custo de cada @ do boi gordo (break-even)",brl(breakeven));
   y=_pdfLinha(doc,y,"Preço máx. do animal p/ empatar (R$/kg)",breakevenCompra>0?brl(breakevenCompra):"-");
   y=_pdfLinha(doc,y,"Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"-");
   y=_pdfLinha(doc,y,"Receita na venda",brl(receita));
@@ -28235,7 +28274,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-pelos-bois</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-da-arroba</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
