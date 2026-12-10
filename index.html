@@ -4416,7 +4416,39 @@ function _foraDaRestricao(chave,l){
   return todos.filter(x=>x&&x.fazenda!==undefined&&!fazs.includes(x.fazenda));
 }
 function getAnimais(){try{return filtrarPorFazenda(JSON.parse(localStorage.getItem("caiman_animais_v1")||"[]"))}catch{return[]}}
-function setAnimais(l){localStorage.setItem("caiman_animais_v1",JSON.stringify(_foraDaRestricao("caiman_animais_v1",l).concat(l)));}
+function setAnimais(l){localStorage.setItem("caiman_animais_v1",JSON.stringify(_foraDaRestricao("caiman_animais_v1",l).concat(l)));_agendarCustoPelosBois();}
+/* 10/12 (ele: "quando eu for lancando boi pela identificacao eletronica, colocaria a compra dele e ficaria
+   registrado ate juntar com outros lotes, e ai faria a media"): o custo de compra mora no BOI (custoAnimal =
+   valor + comissao + frete). Todo lote em aberto que tem bois identificados COM custo passa a ter o custo pela
+   media dos bois: custoBoi e valorBoi por cabeca, comissao e frete totais pela media x cabecas, R$/kg pelo
+   peso de entrada dos bois. Lote sem nenhum boi com custo fica como esta (valor digitado a mao continua valendo).
+   Roda depois de qualquer gravacao de bois (cadastro, valor de compra, movimentacao), fora do download. */
+var _custoBoisTimer=null;
+function _agendarCustoPelosBois(){try{clearTimeout(_custoBoisTimer);_custoBoisTimer=setTimeout(_lotesCustoPelosBois,80);}catch(e){}}
+function _lotesCustoPelosBois(){
+  try{
+    if((typeof _pullEmAndamento!=="undefined"&&_pullEmAndamento)||(typeof _mesclando!=="undefined"&&_mesclando))return 0;
+    if(typeof podeEditar==="function"&&!podeEditar())return 0;
+    var bois=getAnimais().filter(function(a){return !a.morto&&!a.encerrado&&_pastoCore(a.pasto);});
+    if(!bois.some(function(a){return +a.custoAnimal>0;}))return 0;
+    var porPasto={};bois.forEach(function(a){var k=_pastoCore(a.pasto);(porPasto[k]=porPasto[k]||[]).push(a);});
+    var lotes=getLotes(),mud=0,r2=function(x){return +(+x).toFixed(2);};
+    lotes.forEach(function(l){
+      if(l.vendido||!(parseInt(l.qtd)>0))return;
+      var fc=_fazCore(l.fazenda),B=(porPasto[_pastoCore(l.pasto)]||[]).filter(function(a){var af=_fazCore(a.fazenda);return !fc||!af||af===fc||af.indexOf(fc)>=0||fc.indexOf(af)>=0;});
+      var C=B.filter(function(a){return +a.custoAnimal>0;});if(!C.length)return;
+      var n=C.length,soma=function(f){return C.reduce(function(s,a){return s+(+f(a)||0);},0);};
+      var com=soma(function(a){return a.comissao;})/n,fr=soma(function(a){return a.frete;})/n,cus=soma(function(a){return a.custoAnimal;})/n;
+      var val=soma(function(a){return +a.valorCompra>0?a.valorCompra:(+a.custoAnimal-(+a.comissao||0)-(+a.frete||0));})/n;
+      var CP=C.filter(function(a){return +a.peso>0;}),pk=CP.length?CP.reduce(function(s,a){return s+(+a.valorCompra>0?+a.valorCompra:+a.custoAnimal-(+a.comissao||0)-(+a.frete||0));},0)/CP.reduce(function(s,a){return s+(+a.peso);},0):0;
+      var q=parseInt(l.qtd)||n,novo={custoBoi:r2(cus),valorBoi:r2(val),comissaoTotal:r2(com*q),freteTotal:r2(fr*q),precoKg:r2(pk),custoBoisN:n,custoBoisTot:B.length};
+      var dif=Object.keys(novo).some(function(k){return String(l[k])!==String(novo[k]);});
+      if(dif){Object.assign(l,novo);l.custoPelosBoisEm=todayStr();mud++;}
+    });
+    if(mud)setLotes(lotes);
+    return mud;
+  }catch(e){console.warn("custo pelos bois:",e);return 0;}
+}
 function getLotes(){try{return filtrarPorFazenda(JSON.parse(localStorage.getItem("caiman_lotes_v3")||"[]"))}catch{return[]}}
 function setLotes(l){localStorage.setItem("caiman_lotes_v3",JSON.stringify(_foraDaRestricao("caiman_lotes_v3",l).concat(l)));}
 
@@ -8241,7 +8273,7 @@ function renderLotesConf(tipoManejo,containerId){
         ${l.pesoE?`<span class="tag tgr">Entrada: ${l.pesoE} kg</span>`:""}
         ${(function(){var pp=pesoProjetadoLote(l);return pp?`<span class="tag tg">Hoje (${fmtData(todayStr())}): ${pp} kg</span>`:"";})()}
         ${(function(){const g=_gmdRealLote(l);if(g==null)return"";const bg=g>=1?'#E8F5E9':(g>0?'#FFF3E0':'#FFEBEE'),fg=g>=1?'#1B5E20':(g>0?'#E65100':'#C62828');return `<span class="tag" style="background:${bg};color:${fg}">GMD real: ${g.toFixed(3)} (${fmtData(l.ultimaPesagem.data)})</span>`;})()}
-        ${l.custoBoi?`<span class="tag" style="background:#FFF8E1;color:#E65100">Custo boi: ${brl(l.custoBoi)}</span>`:""}
+        ${l.custoBoi?`<span class="tag" style="background:#FFF8E1;color:#E65100">Custo boi: ${brl(l.custoBoi)}${l.custoBoisN?` · média de ${l.custoBoisN} de ${l.custoBoisTot} bois`:""}</span>`:""}
         ${l.cTot?`<span class="tag" style="background:#FFF8E1;color:#E65100">Custo total: ${brl(l.cTot)}</span>`:""}
         ${l.custoFin?`<span class="tag" style="background:#FFF3E0;color:#E65100">Custo financeiro: ${brl(l.custoFin)}</span>`:""}
         ${l.mAno&&l.mAno!=="—"?`<span class="tag tg">Anual: ${l.mAno}</span>`:""}
@@ -8533,7 +8565,8 @@ function _vcGravar(){
   });
   setAnimais(todos);
   document.getElementById("modal-valor-compra").style.display="none";
-  alerta("sisbov","✓ Valor de compra gravado em "+r.alvo.length+" boi(s).","ok");
+  var _nl=_lotesCustoPelosBois();
+  alerta("sisbov","✓ Valor de compra gravado em "+r.alvo.length+" boi(s)."+(_nl?" Custo médio atualizado em "+_nl+" lote(s).":""),"ok");
   _r(renderAnimais,"renderAnimais");
 }
 function salvarAnimal(){
@@ -28202,7 +28235,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.08-envio-leve</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-pelos-bois</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
