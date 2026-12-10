@@ -27354,8 +27354,8 @@ function calcularViabilidade(){
       lin("Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro))+
       lin("Custo total (compra+nutri+op+juros)",brl(custoTotal))+
       (cvPct>0?lin("Custos de venda ("+_f0(cvPct*100,2)+"% da receita)",brl(custoVenda)):"")+
-      (breakeven>0?linCor("Custo de cada @ do boi gordo",brl(breakeven)+" / @",precoV>=breakeven):lin("Custo de cada @ do boi gordo","—"))+
-      (breakevenCompra>0?linCor("Pode pagar no boi magro p/ empatar",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)):lin("Pode pagar no boi magro p/ empatar","—"))+
+      (breakeven>0?linCor("Breakeven da venda",brl(breakeven)+" / @",precoV>=breakeven):lin("Breakeven da venda","—"))+
+      (breakevenCompra>0?linCor("Breakeven do boi magro",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)):lin("Breakeven do boi magro","—"))+
       lin("Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"—")+
       lin("Diária do animal",(diariaManual>0?diariaManual:diariaAuto)>0?brl(diariaManual>0?diariaManual:diariaAuto)+" / dia"+(diariaManual>0?" (editada)":""):"—")+
       (usaMS&&consumoMSciclo>0?lin("Consumo MS no ciclo",Math.round(consumoMSciclo).toLocaleString("pt-BR")+" kg"):"")+
@@ -27529,8 +27529,8 @@ function exportarPDFViabilidade(){
   /* 10/12: verde se a venda passa do custo da @ / se o preco pago esta abaixo do limite; vermelho se nao */
   (function(){
     var lc=function(lb,vl,bom){var y0=y;y=_pdfLinha(doc,y,lb,"");doc.setFont("helvetica","bold");doc.setFontSize(9.5);doc.setTextColor(bom?46:198,bom?125:40,bom?50:40);doc.text(String(vl),187,y0,{align:"right"});doc.setTextColor(40,40,40);};
-    if(breakeven>0)lc("Custo de cada @ do boi gordo",brl(breakeven)+" / @",precoV>=breakeven); else y=_pdfLinha(doc,y,"Custo de cada @ do boi gordo","-");
-    if(breakevenCompra>0)lc("Pode pagar no boi magro p/ empatar",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)); else y=_pdfLinha(doc,y,"Pode pagar no boi magro p/ empatar","-");
+    if(breakeven>0)lc("Breakeven da venda",brl(breakeven)+" / @",precoV>=breakeven); else y=_pdfLinha(doc,y,"Breakeven da venda","-");
+    if(breakevenCompra>0)lc("Breakeven do boi magro",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)); else y=_pdfLinha(doc,y,"Breakeven do boi magro","-");
   })();
   y=_pdfLinha(doc,y,"Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"-");
   y=_pdfLinha(doc,y,"Receita na venda",brl(receita));
@@ -28255,7 +28255,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-linhas-arroba</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-breakeven</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
