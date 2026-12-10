@@ -27346,6 +27346,13 @@ function calcularViabilidade(){
         '<div style="flex:1;background:#C62828;padding:7px">PREJUÍZO</div><div style="flex:0 0 auto;background:#F7F4EC;color:#23432D;padding:7px 12px">'+brl(breakeven)+'</div><div style="flex:1;background:#2E7D32;padding:7px">LUCRO</div></div>'+
       '<div style="font-size:12.5px">Para ter lucro, o boi precisa ser vendido acima de <b>'+brl(breakeven)+'</b> a arroba. '+
         'Vendendo a '+brl(precoV)+', '+(_lucro?'sobram <b style="color:#A5D6A7">':'faltam <b style="color:#EF9A9A">')+brl(Math.abs(_dif))+' por @</b> ('+(_lucro?'+':'−')+brl(Math.abs(_dif)*_arrLiq)+' por cabeça).</div>'+
+      /* 10/12 (ele: "quero que apareca quanto pode pagar no boi magro para o breakeven") */
+      (breakevenCompra>0?('<div style="margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.2)">'+
+        '<div style="font-size:11px;letter-spacing:2px;color:#B8944F;font-weight:700">QUANTO PODE PAGAR NO BOI MAGRO PARA EMPATAR</div>'+
+        '<div style="font-size:28px;font-weight:800;margin:4px 0">'+brl(breakevenCompra)+' / kg</div>'+
+        '<div style="font-size:12.5px;color:#dfe8dc">'+brl(breakevenCompra*pesoE)+' por cabeça ('+_f0(pesoE,0)+' kg), antes de comissão e frete · vendendo a '+brl(precoV)+'/@. '+
+        (precoC>0?('Você está pagando '+brl(precoC)+'/kg: '+(precoC<=breakevenCompra?'<b style="color:#A5D6A7">'+brl(breakevenCompra-precoC)+'/kg abaixo do limite</b>':'<b style="color:#EF9A9A">'+brl(precoC-breakevenCompra)+'/kg acima do limite</b>')+'.'):'')+'</div>'+
+      '</div>'):'')+
     '</div>'):'';
   box.innerHTML=blocoNutri+blocoArroba+
     '<div style="background:#f8f8f5;border-radius:10px;padding:14px">'+
@@ -27501,6 +27508,9 @@ function exportarPDFViabilidade(){
     doc.setFont("helvetica","normal"); doc.setFontSize(8.5);
     doc.text(brl(tot)+" / "+arr.toLocaleString("pt-BR",{maximumFractionDigits:1})+" @"+(cvp>0?" x (1 - "+(cvp*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"% de custos de venda)":"")+" = "+brl(be)+" por arroba",105,y+25,{align:"center"});
     y+=36; doc.setTextColor(0,0,0);
+    /* 10/12: quanto pode pagar no boi magro para empatar */
+    var rec=arr*precoV, fj=1+(jr/100)*(dias/365), bc=_calcBreakevenCompra(rec*(1-cvp),eng,fj,pesoE,c);
+    if(bc>0){ y=_pdfLinha(doc,y,"Quanto pode pagar no boi magro para empatar",brl(bc)+" / kg  ("+brl(bc*pesoE)+" por cabeça)"); y+=2; }
   })();
 
   // Custo da nutricao (25/11): no semi, consumo em MN e preco da racao
@@ -28274,7 +28284,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-da-arroba</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-magro-empate</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
