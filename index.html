@@ -26925,6 +26925,20 @@ function abrirCalculadora(){
         '<div class="field"><label>Comissão de compra (%)</label><input type="number" id="calc-comissao" step="0.1" value="2" oninput="calcularViabilidade()"><small>Padrão 2% sobre o valor do animal</small></div>'+
         '<div class="field"><label>Frete de compra (R$/cab)</label><input type="number" id="calc-frete" step="1" value="100" oninput="this.dataset.editado=\'1\';calcularViabilidade()"><small id="hint-frete">R$ 100 boi magro · R$ 60 bezerro/garrote (abaixo de 340 kg) — editável</small></div>'+
       '</div>'+
+      /* 10/12: ciclo completo bezerro -> recria -> confinamento */
+      '<div class="field" style="grid-column:1/-1;background:#F7F4EC;padding:8px;border-radius:8px;margin-top:10px"><label style="color:#23432D"><input type="checkbox" id="calc-ciclo" onchange="calcCicloToggle();calcularViabilidade()" style="width:auto;margin-right:6px">Ciclo completo: bezerro → recria a pasto → confinamento</label><small>O peso de entrada no confinamento sai da recria; a compra passa a ser a do bezerro</small></div>'+
+      '<div id="calc-ciclo-box" style="display:none;margin-top:8px">'+
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
+          '<div class="field"><label>Peso do bezerro (kg)</label><input type="number" id="calc-bz-peso" value="250" oninput="calcularViabilidade()"></div>'+
+          '<div class="field"><label>Preço do bezerro (R$/kg)</label><input type="number" id="calc-bz-preco" step="0.01" value="18.72" oninput="calcularViabilidade()"><small>R$ 4.680 por 250 kg = 18,72</small></div>'+
+          '<div class="field" style="grid-column:1/-1"><label>Data da compra do bezerro</label><input type="date" id="calc-bz-dt" oninput="calcularViabilidade()"><small>A recria vai da compra até a data de entrada no confinamento</small></div>'+
+          '<div class="field"><label>Proteinado nas águas (% do PV)</label><input type="number" id="calc-bz-pva" step="0.01" value="0.3" oninput="calcularViabilidade()"><small>Nov a abr</small></div>'+
+          '<div class="field"><label>Preço do proteinado das águas (R$/kg)</label><input type="number" id="calc-bz-pra" step="0.01" value="1.38" oninput="calcularViabilidade()"><small>03 Águas pelo Saicon</small></div>'+
+          '<div class="field"><label>Proteinado na seca (% do PV)</label><input type="number" id="calc-bz-pvs" step="0.01" value="0.7" oninput="calcularViabilidade()"><small>Mai a out</small></div>'+
+          '<div class="field"><label>Preço do proteinado da seca (R$/kg)</label><input type="number" id="calc-bz-prs" step="0.01" value="1.36" oninput="calcularViabilidade()"><small>07 pelo Saicon</small></div>'+
+          '<div class="field" style="grid-column:1/-1"><label>Operacional da recria (R$/cab/dia)</label><input type="number" id="calc-bz-op" step="0.01" value="1" oninput="calcularViabilidade()"><small>GMD da recria mês a mês pela tabela da Cruz Alta: águas (nov–mar) 0,8 · abr–jul 0,7 · seca (ago–out) 0,3 kg/dia</small></div>'+
+        '</div>'+
+      '</div>'+
       '<div style="font-size:11px;font-weight:700;color:#888;text-transform:uppercase;margin:12px 0 8px 0">Período</div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">'+
         '<div class="field"><label>Data de entrada</label><input type="date" id="calc-dte" oninput="calcularViabilidade()"></div>'+
@@ -27169,11 +27183,39 @@ function _calcBreakevenCompra(receita,custoEngorda,fatorJuro,pesoE,cp){
   var v=((receita-custoEngorda)/fatorJuro-cp.frete)/(1+cp.comPct)/pesoE;
   return v>0?v:0;
 }
+/* 10/12 (ele: "coloque na calculadora o ciclo completo, pegando nossa skill de gmd por
+   periodo e dietas, bezerro ate o final do confinamento; quanto posso pagar no bezerro").
+   Recria dia a dia da compra ate a entrada no confinamento: GMD pela tabela da recria
+   (gmdPeriodoRecria, Cruz Alta), proteinado em % do PV (aguas nov-abr / seca mai-out)
+   x preco, mais operacional por dia. */
+function calcCicloToggle(){
+  var on=_calcCicloOn(), b=document.getElementById("calc-ciclo-box"); if(b)b.style.display=on?"":"none";
+  var pe=document.getElementById("calc-pesoe"), pc=document.getElementById("calc-precoc");
+  if(pe){pe.readOnly=on;pe.style.background=on?"#eee":"";} if(pc){pc.readOnly=on;pc.style.background=on?"#eee":"";}
+  var d=document.getElementById("calc-bz-dt"); if(on&&d&&!d.value){var e=document.getElementById("calc-dte");if(e&&e.value){var x=new Date(e.value+"T12:00:00Z");x.setUTCMonth(x.getUTCMonth()-8);d.value=x.toISOString().slice(0,10);}}
+}
+function _calcCicloOn(){var c=document.getElementById("calc-ciclo");return !!(c&&c.checked);}
+function _calcCiclo(dtE){
+  if(!_calcCicloOn())return null;
+  var g=function(id){var e=document.getElementById(id);return e?(parseFloat(String(e.value).replace(",","."))||0):0;};
+  var dt=(document.getElementById("calc-bz-dt")||{}).value||"";
+  var r={ok:false,peso0:g("calc-bz-peso"),preco:g("calc-bz-preco"),dias:0,peso:0,prot:0,protKg:0,op:0,dAg:0,dSe:0};
+  if(!dt||!dtE||!(r.peso0>0))return r;
+  var d=new Date(dt+"T12:00:00Z"), fim=new Date(dtE+"T12:00:00Z"), p=r.peso0, opd=g("calc-bz-op");
+  var pva=g("calc-bz-pva")/100, pra=g("calc-bz-pra"), pvs=g("calc-bz-pvs")/100, prs=g("calc-bz-prs");
+  while(d<fim&&r.dias<1500){
+    var m=d.getUTCMonth(), ag=(m>=10||m<=3);
+    var kg=p*(ag?pva:pvs); r.protKg+=kg; r.prot+=kg*(ag?pra:prs); r.op+=opd;
+    if(ag)r.dAg++;else r.dSe++;
+    p+=gmdPeriodoRecria(m,"Cruz Alta",p); r.dias++; d.setUTCDate(d.getUTCDate()+1);
+  }
+  r.peso=p; r.ok=r.dias>0; return r;
+}
 function calcularViabilidade(){
   const cv=function(id){return parseFloat(document.getElementById(id).value)||0;};
   const qtd=cv("calc-qtd");
-  const pesoE=cv("calc-pesoe");
-  const precoC=cv("calc-precoc");
+  let pesoE=cv("calc-pesoe");
+  let precoC=cv("calc-precoc");
   const gmd=cv("calc-gmd");
   const nutriDia=cv("calc-nutridia");
   const calcTipo=document.getElementById("calc-tipo")?document.getElementById("calc-tipo").value:"Confinamento";
@@ -27196,6 +27238,12 @@ function calcularViabilidade(){
     box.innerHTML='<div style="background:#FFF3E0;border:1px solid #FFE0B2;border-radius:8px;padding:12px;font-size:13px;color:#E65100">Informe uma data de venda posterior à data de entrada.</div>';
     return;
   }
+  /* ciclo completo: a recria define o peso de entrada; a compra vira a do bezerro */
+  const ciclo=_calcCiclo(dtE);
+  if(ciclo&&!ciclo.ok){box.innerHTML='<div style="background:#FFF3E0;border:1px solid #FFE0B2;border-radius:8px;padding:12px;font-size:13px;color:#E65100">Ciclo completo: informe o peso do bezerro e uma data de compra anterior à entrada no confinamento.</div>';return;}
+  if(ciclo){pesoE=+ciclo.peso.toFixed(1);var _pe=document.getElementById("calc-pesoe");if(_pe)_pe.value=Math.round(pesoE);}
+  const pesoCompra=ciclo?ciclo.peso0:pesoE, precoCompra=ciclo?ciclo.preco:precoC;
+  const diasTot=dias+(ciclo?ciclo.dias:0);
   const nutriTotal=_calcNutriSemi(dias);   // semi: kg MN x R$/kg MN x dias
   try{const hs=document.getElementById("hint-semitotal");if(hs)hs.textContent=nutriTotal>0?("Nutrição no período: "+(hs.dataset.conta||("R$ "+nutriTotal.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" por animal ("+dias+" dias)"))):"Sem nutrição: confira o peso de entrada, o GMD e o preço da dieta";}catch(e){}
   // matéria seca: se marcado, calcula nutrição por consumo MS × custo/kg MS
@@ -27230,6 +27278,7 @@ function calcularViabilidade(){
   // custo de engorda do ciclo = nutrição + operacional.
   // Se a diária foi editada manualmente, ela É o custo diário total de engorda → ciclo = diária × dias.
   var custoEngordaCiclo = diariaManual>0 ? +(diariaManual*dias).toFixed(2) : +(nutri+op).toFixed(2);
+  const custoRecria=ciclo?+(ciclo.prot+ciclo.op).toFixed(2):0;
   // mostrar/esconder campos de MS conforme o checkbox
   document.querySelectorAll(".calc-ms-box").forEach(function(el){el.style.display=usaMS?"":"none";});
   // esconder os campos MN quando usa MS
@@ -27238,12 +27287,12 @@ function calcularViabilidade(){
   
   // projecoes (por animal)
   const pesoSaida=pesoE+gmd*dias;
-  const cp=_calcCompra(pesoE,precoC);
+  const cp=_calcCompra(pesoCompra,precoCompra);
   const custoCompra=cp.total;
-  // Juros do custeio rural sobre o custo do boi (compra), proporcional aos dias
+  // Juros do custeio rural sobre o custo do boi (compra), proporcional aos dias (no ciclo: da compra do bezerro ate a venda)
   const jurosAa=cv("calc-juros")||0;
-  const custoFinanceiro=custoCompra*(jurosAa/100)*(dias/365);
-  const custoTotal=custoCompra+custoEngordaCiclo+custoFinanceiro;
+  const custoFinanceiro=custoCompra*(jurosAa/100)*(diasTot/365);
+  const custoTotal=custoCompra+custoEngordaCiclo+custoRecria+custoFinanceiro;
   // peso abatido em @ = (peso vivo x rendimento%) / 15
   const arrobaSaida=(pesoSaida*rend/100)/15;
   const receita=arrobaSaida*precoV;
@@ -27270,20 +27319,20 @@ function calcularViabilidade(){
        receita = pesoE*p*(1 + juro*dias/365) + nutri + op
        p = (receita - nutri - op) / (pesoE * fatorJuro)
      Assim este indicador passa a considerar o juro, igual ao break-even da @. */
-  const fatorJuro=1+(jurosAa/100)*(dias/365);
-  const breakevenCompra=_calcBreakevenCompra(receita-custoVenda,custoEngordaCiclo,fatorJuro,pesoE,cp);
+  const fatorJuro=1+(jurosAa/100)*(diasTot/365);
+  const breakevenCompra=_calcBreakevenCompra(receita-custoVenda,custoEngordaCiclo+custoRecria,fatorJuro,pesoCompra,cp);
   // preco de NDF para garantir a margem ANUAL desejada
   // 1) desanualizar: margem do periodo = (1+margAnual)^(dias/365) - 1
   const mAnualDes=margDes/100;
-  const mPeriodoDes=(dias>0)?(Math.pow(1+mAnualDes,dias/365)-1):0;
+  const mPeriodoDes=(diasTot>0)?(Math.pow(1+mAnualDes,diasTot/365)-1):0;
   // 2) margem do periodo = resultado/receita  =>  receita = custoTotal/(1-margPeriodo)
   const receitaAlvo=(mPeriodoDes+cvPct<1)?(custoTotal/(1-mPeriodoDes-cvPct)):0;
   const ndfMargem=(arrobaSaida>0&&receitaAlvo>0)?(receitaAlvo/arrobaSaida):0;
   
   // margens
   const mPeriodo=receita>0?(resultado/receita):0;
-  const mMes=(receita>0&&dias>0)?(Math.pow(resultado/receita+1,30.44/dias)-1):0;
-  const mAno=(receita>0&&dias>0)?(Math.pow(resultado/receita+1,365/dias)-1):0;
+  const mMes=(receita>0&&diasTot>0)?(Math.pow(resultado/receita+1,30.44/diasTot)-1):0;
+  const mAno=(receita>0&&diasTot>0)?(Math.pow(resultado/receita+1,365/diasTot)-1):0;
   
   // totais do lote
   const resultadoLote=resultado*qtd;
@@ -27347,17 +27396,28 @@ function calcularViabilidade(){
       lin(calcTipo==="Semi-Confinamento"?"Dias no semi":"Dias de confinamento",dias+" dias")+
       lin("Peso vivo projetado na venda",pesoSaida.toLocaleString("pt-BR",{maximumFractionDigits:0})+" kg")+
       lin("Peso abatido (carcaça)",arrobaSaida.toLocaleString("pt-BR",{maximumFractionDigits:1})+" @")+
-      lin("Valor do animal",brl(cp.animal))+
+      (ciclo?(
+        '<div style="font-size:12px;font-weight:700;color:var(--v);text-transform:uppercase;margin:4px 0 6px">Recria a pasto</div>'+
+        lin("Bezerro",_f0(ciclo.peso0,0)+" kg × "+brl(ciclo.preco)+"/kg")+
+        lin("Dias de recria",ciclo.dias+" dias ("+ciclo.dAg+" nas águas · "+ciclo.dSe+" na seca)")+
+        lin("Peso na entrada do confinamento",_f0(ciclo.peso,0)+" kg (GMD médio "+_f0((ciclo.peso-ciclo.peso0)/ciclo.dias,3)+")")+
+        lin("Proteinado da recria",_f0(ciclo.protKg,0)+" kg · "+brl(ciclo.prot))+
+        lin("Operacional da recria",brl(ciclo.op))+
+        lin("Custo da recria",brl(custoRecria))+
+        '<div style="font-size:12px;font-weight:700;color:var(--v);text-transform:uppercase;margin:10px 0 6px">Confinamento e total</div>'+
+        lin("Ciclo completo",diasTot+" dias (recria "+ciclo.dias+" + confinamento "+dias+")")
+      ):"")+
+      lin(ciclo?"Valor do bezerro":"Valor do animal",brl(cp.animal))+
       lin("Comissão ("+(cp.comPct*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)",brl(cp.comissao))+
       lin("Frete de compra",brl(cp.frete))+
       lin("Custo de compra (animal+comissão+frete)",brl(custoCompra))+
       lin("Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro))+
-      lin("Custo total (compra+nutri+op+juros)",brl(custoTotal))+
+      lin(ciclo?"Custo total (bezerro+recria+confinamento+juros)":"Custo total (compra+nutri+op+juros)",brl(custoTotal))+
       (cvPct>0?lin("Custos de venda ("+_f0(cvPct*100,2)+"% da receita)",brl(custoVenda)):"")+
       /* 10/12 (ele: "quero o custo total, dividido pelas @ vendidas"): custo total (compra+nutri+op+juros) ÷ @ */
       (arrobaSaida>0?linCor("Breakeven total da operação (custo total ÷ @ vendidas)",brl(custoTotal/arrobaSaida)+" / @",precoV>=custoTotal/arrobaSaida):"")+
       (breakeven>0?linCor("Breakeven da venda",brl(breakeven)+" / @",precoV>=breakeven):lin("Breakeven da venda","—"))+
-      (breakevenCompra>0?linCor("Breakeven do boi magro",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)):lin("Breakeven do boi magro","—"))+
+      (breakevenCompra>0?linCor(ciclo?"Breakeven do bezerro":"Breakeven do boi magro",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoCompra)+"/cab)",!(precoCompra>breakevenCompra)):lin(ciclo?"Breakeven do bezerro":"Breakeven do boi magro","—"))+
       lin("Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"—")+
       lin("Diária do animal",(diariaManual>0?diariaManual:diariaAuto)>0?brl(diariaManual>0?diariaManual:diariaAuto)+" / dia"+(diariaManual>0?" (editada)":""):"—")+
       (usaMS&&consumoMSciclo>0?lin("Consumo MS no ciclo",Math.round(consumoMSciclo).toLocaleString("pt-BR")+" kg"):"")+
@@ -27366,10 +27426,10 @@ function calcularViabilidade(){
       lin("Resultado",(positivo?"+":"")+brl(resultado),true)+
       '<div style="font-size:12px;font-weight:700;color:#E65100;text-transform:uppercase;margin:12px 0 8px 0">Hedge / NDF</div>'+
       lin("Margem anual desejada",pct(mAnualDes))+
-      lin("Equivale no período ("+dias+" dias)",pct(mPeriodoDes))+
+      lin("Equivale no período ("+diasTot+" dias)",pct(mPeriodoDes))+
       lin("Preço de NDF p/ essa margem",ndfMargem>0?brl(ndfMargem)+" / @":"—",true)+
       '<div style="font-size:12px;font-weight:700;color:var(--v);text-transform:uppercase;margin:12px 0 8px 0">Margens</div>'+
-      lin("Margem do período ("+dias+" dias)",pct(mPeriodo),true)+
+      lin("Margem do período ("+diasTot+" dias)",pct(mPeriodo),true)+
       lin("Margem mensal",pct(mMes),true)+
       lin("Margem anual",pct(mAno),true)+
       '<div style="font-size:12px;font-weight:700;color:var(--v);text-transform:uppercase;margin:12px 0 8px 0">Totais do lote ('+qtd+' animais)</div>'+
@@ -27410,7 +27470,7 @@ function exportarPDFViabilidade(){
     alert("Biblioteca de PDF não carregada. Recarregue a página e tente novamente.");return;
   }
   const cv=function(id){return parseFloat(document.getElementById(id).value)||0;};
-  const qtd=cv("calc-qtd"),pesoE=cv("calc-pesoe"),precoC=cv("calc-precoc");
+  const qtd=cv("calc-qtd"),precoC=cv("calc-precoc"); let pesoE=cv("calc-pesoe");
   const gmd=cv("calc-gmd"),nutriDia=cv("calc-nutridia"),op=cv("calc-op");
   const precoV=cv("calc-precov"),rend=cv("calc-rend"),margDes=cv("calc-margdes");
   const dtE=document.getElementById("calc-dte").value;
@@ -27418,6 +27478,11 @@ function exportarPDFViabilidade(){
   let dias=0;
   if(dtE&&dtV)dias=Math.floor((new Date(dtV)-new Date(dtE))/86400000);
   if(dias<=0){alert("Informe uma data de venda posterior à data de entrada.");return;}
+  const ciclo=_calcCiclo(dtE);
+  if(ciclo&&!ciclo.ok){alert("Ciclo completo: informe o peso do bezerro e a data de compra.");return;}
+  if(ciclo)pesoE=+ciclo.peso.toFixed(1);
+  const pesoCompra=ciclo?ciclo.peso0:pesoE, precoCompra=ciclo?ciclo.preco:precoC, diasTot=dias+(ciclo?ciclo.dias:0);
+  const custoRecria=ciclo?+(ciclo.prot+ciclo.op).toFixed(2):0;
 
   // matéria seca (mesma lógica da calculadora)
   const usaMS=_calcUsaMS();
@@ -27432,12 +27497,12 @@ function exportarPDFViabilidade(){
   // mesmos cálculos da calculadora
   const pesoSaida=pesoE+gmd*dias;
   const custoEngordaCiclo = diariaManual>0 ? +(diariaManual*dias).toFixed(2) : +(nutri+op).toFixed(2);
-  const cp=_calcCompra(pesoE,precoC);
+  const cp=_calcCompra(pesoCompra,precoCompra);
   const custoCompra=cp.total;
-  // Juros do custeio rural sobre o custo do boi (compra), proporcional aos dias
+  // Juros do custeio rural sobre o custo do boi (compra), proporcional aos dias (ciclo: compra do bezerro ate a venda)
   const jurosAa=cv("calc-juros")||0;
-  const custoFinanceiro=custoCompra*(jurosAa/100)*(dias/365);
-  const custoTotal=custoCompra+custoEngordaCiclo+custoFinanceiro;
+  const custoFinanceiro=custoCompra*(jurosAa/100)*(diasTot/365);
+  const custoTotal=custoCompra+custoEngordaCiclo+custoRecria+custoFinanceiro;
   const arrobaSaida=(pesoSaida*rend/100)/15;
   const receita=arrobaSaida*precoV;
   const cvPct=(document.getElementById("calc-cvenda")?cv("calc-cvenda"):0)/100;
@@ -27452,15 +27517,15 @@ function exportarPDFViabilidade(){
   const eficienciaMS=(usaMS&&arrobaGanha>0&&consumoMSciclo>0)?consumoMSciclo/arrobaGanha:0;
   /* 11/10: o PDF dividia (receita - engorda) pelo peso e ignorava o juro —
      dava R$ 15,19 onde a tela dava 14,59. Agora usa a mesma conta da tela. */
-  const fatorJuro=1+(jurosAa/100)*(dias/365);
-  const breakevenCompra=_calcBreakevenCompra(receita-custoVenda,custoEngordaCiclo,fatorJuro,pesoE,cp);
+  const fatorJuro=1+(jurosAa/100)*(diasTot/365);
+  const breakevenCompra=_calcBreakevenCompra(receita-custoVenda,custoEngordaCiclo+custoRecria,fatorJuro,pesoCompra,cp);
   const mAnualDes=margDes/100;
-  const mPeriodoDes=(dias>0)?(Math.pow(1+mAnualDes,dias/365)-1):0;
+  const mPeriodoDes=(diasTot>0)?(Math.pow(1+mAnualDes,diasTot/365)-1):0;
   const receitaAlvo=(mPeriodoDes+cvPct<1)?(custoTotal/(1-mPeriodoDes-cvPct)):0;
   const ndfMargem=(arrobaSaida>0&&receitaAlvo>0)?(receitaAlvo/arrobaSaida):0;
   const mPeriodo=receita>0?(resultado/receita):0;
-  const mMes=(receita>0&&dias>0)?(Math.pow(resultado/receita+1,30.44/dias)-1):0;
-  const mAno=(receita>0&&dias>0)?(Math.pow(resultado/receita+1,365/dias)-1):0;
+  const mMes=(receita>0&&diasTot>0)?(Math.pow(resultado/receita+1,30.44/diasTot)-1):0;
+  const mAno=(receita>0&&diasTot>0)?(Math.pow(resultado/receita+1,365/diasTot)-1):0;
   const resultadoLote=resultado*qtd,custoLote=custoTotal*qtd,receitaLote=receita*qtd;
   const positivo=resultado>=0;
   const pct=function(v){return (v*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%";};
@@ -27521,7 +27586,15 @@ function exportarPDFViabilidade(){
   y=_pdfLinha(doc,y,_semiPdf?"Dias no semi":"Dias de confinamento",dias+" dias");
   y=_pdfLinha(doc,y,"Peso vivo na venda",pesoSaida.toLocaleString("pt-BR",{maximumFractionDigits:0})+" kg");
   y=_pdfLinha(doc,y,"Peso abatido (carcaça)",arrobaSaida.toLocaleString("pt-BR",{maximumFractionDigits:1})+" @");
-  y=_pdfLinha(doc,y,"Valor do animal",brl(cp.animal));
+  if(ciclo){
+    var f0=function(v,c){return v.toLocaleString("pt-BR",{minimumFractionDigits:c,maximumFractionDigits:c});};
+    y=_pdfLinha(doc,y,"Bezerro",f0(ciclo.peso0,0)+" kg x "+brl(ciclo.preco)+"/kg");
+    y=_pdfLinha(doc,y,"Dias de recria",ciclo.dias+" dias ("+ciclo.dAg+" nas aguas, "+ciclo.dSe+" na seca)");
+    y=_pdfLinha(doc,y,"Peso na entrada do confinamento",f0(ciclo.peso,0)+" kg");
+    y=_pdfLinha(doc,y,"Custo da recria (proteinado + operacional)",brl(custoRecria));
+    y=_pdfLinha(doc,y,"Ciclo completo",diasTot+" dias (recria "+ciclo.dias+" + confinamento "+dias+")");
+  }
+  y=_pdfLinha(doc,y,ciclo?"Valor do bezerro":"Valor do animal",brl(cp.animal));
   y=_pdfLinha(doc,y,"Comissão",brl(cp.comissao));
   y=_pdfLinha(doc,y,"Frete de compra",brl(cp.frete));
   y=_pdfLinha(doc,y,"Custo de compra (animal+comissão+frete)",brl(custoCompra));
@@ -27533,7 +27606,7 @@ function exportarPDFViabilidade(){
     var lc=function(lb,vl,bom){var y0=y;y=_pdfLinha(doc,y,lb,"");doc.setFont("helvetica","bold");doc.setFontSize(9.5);doc.setTextColor(bom?46:198,bom?125:40,bom?50:40);doc.text(String(vl),187,y0,{align:"right"});doc.setTextColor(40,40,40);};
     if(arrobaSaida>0)lc("Breakeven total da operação (custo total / @ vendidas)",brl(custoTotal/arrobaSaida)+" / @",precoV>=custoTotal/arrobaSaida);
     if(breakeven>0)lc("Breakeven da venda",brl(breakeven)+" / @",precoV>=breakeven); else y=_pdfLinha(doc,y,"Breakeven da venda","-");
-    if(breakevenCompra>0)lc("Breakeven do boi magro",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoE)+"/cab)",!(precoC>breakevenCompra)); else y=_pdfLinha(doc,y,"Breakeven do boi magro","-");
+    if(breakevenCompra>0)lc(ciclo?"Breakeven do bezerro":"Breakeven do boi magro",brl(breakevenCompra)+" / kg ("+brl(breakevenCompra*pesoCompra)+"/cab)",!(precoCompra>breakevenCompra)); else y=_pdfLinha(doc,y,ciclo?"Breakeven do bezerro":"Breakeven do boi magro","-");
   })();
   y=_pdfLinha(doc,y,"Custo da @ produzida",custoArrobaProd>0?brl(custoArrobaProd)+" / @":"-");
   y=_pdfLinha(doc,y,"Receita na venda",brl(receita));
@@ -27543,13 +27616,13 @@ function exportarPDFViabilidade(){
   if(y>250){doc.addPage();y=20;}
   y=_pdfSecao(doc,y,"Hedge / NDF");
   y=_pdfLinha(doc,y,"Margem anual desejada",pct(mAnualDes));
-  y=_pdfLinha(doc,y,"Equivale no período ("+dias+" dias)",pct(mPeriodoDes));
+  y=_pdfLinha(doc,y,"Equivale no período ("+diasTot+" dias)",pct(mPeriodoDes));
   y=_pdfLinha(doc,y,"Preço de NDF p/ essa margem",ndfMargem>0?brl(ndfMargem)+" / @":"-");
 
   // Margens
   if(y>250){doc.addPage();y=20;}
   y=_pdfSecao(doc,y,"Margens");
-  y=_pdfLinha(doc,y,"Margem do período ("+dias+" dias)",pct(mPeriodo));
+  y=_pdfLinha(doc,y,"Margem do período ("+diasTot+" dias)",pct(mPeriodo));
   y=_pdfLinha(doc,y,"Margem mensal",pct(mMes));
   y=_pdfLinha(doc,y,"Margem anual",pct(mAno));
 
@@ -28258,7 +28331,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-total-arroba</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-ciclo-completo</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
