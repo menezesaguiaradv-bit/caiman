@@ -27411,6 +27411,8 @@ function calcularViabilidade(){
       lin("Comissão ("+(cp.comPct*100).toLocaleString("pt-BR",{maximumFractionDigits:1})+"%)",brl(cp.comissao))+
       lin("Frete de compra",brl(cp.frete))+
       lin("Custo de compra (animal+comissão+frete)",brl(custoCompra))+
+      /* 10/12 (ele: "quero que coloque o custo da engorda tambem"): nutricao + operacional do confinamento */
+      lin("Custo da engorda (confinamento: nutrição + operacional, "+dias+" dias)",brl(custoEngordaCiclo)+(dias>0?" · "+brl(custoEngordaCiclo/dias)+"/dia":""))+
       lin("Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro))+
       lin(ciclo?"Custo total (bezerro+recria+confinamento+juros)":"Custo total (compra+nutri+op+juros)",brl(custoTotal))+
       (cvPct>0?lin("Custos de venda ("+_f0(cvPct*100,2)+"% da receita)",brl(custoVenda)):"")+
@@ -27598,6 +27600,7 @@ function exportarPDFViabilidade(){
   y=_pdfLinha(doc,y,"Comissão",brl(cp.comissao));
   y=_pdfLinha(doc,y,"Frete de compra",brl(cp.frete));
   y=_pdfLinha(doc,y,"Custo de compra (animal+comissão+frete)",brl(custoCompra));
+  y=_pdfLinha(doc,y,"Custo da engorda (confinamento: nutrição + operacional, "+dias+" dias)",brl(custoEngordaCiclo));
   y=_pdfLinha(doc,y,"Custo financeiro ("+jurosAa.toLocaleString("pt-BR",{maximumFractionDigits:2})+"% a.a.)",brl(custoFinanceiro));
   y=_pdfLinha(doc,y,"Custo total (compra+nutri+op+juros)",brl(custoTotal));
   if(cvPct>0)y=_pdfLinha(doc,y,"Custos de venda ("+(cvPct*100).toLocaleString("pt-BR",{maximumFractionDigits:2})+"% da receita)",brl(custoVenda));
@@ -28331,7 +28334,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-ciclo-completo</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-engorda</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
