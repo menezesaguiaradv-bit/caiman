@@ -9936,9 +9936,9 @@ function _eiBagacoHtml(){
   let h='<div style="background:#FBF8F0;border:1px solid '+_EI_BD+';border-left:4px solid '+_EI_D+';border-radius:8px;padding:8px 12px;margin:2px 0 14px">'+
     '<div style="font-size:12.5px;font-weight:700;color:#1f241f;margin-bottom:2px">Bagaço de cana — Saicon × regra da matéria seca</div>';
   h+=L('Saicon (matéria natural)',_eiKg(b.saldo_saicon)+' kg',acS+' pelo Saicon',_eiCorDias(b.dias_saicon));
-  h+=L('Regra da MS (50% na compra)',_eiKg(b.ms_kg)+' kg de MS','= '+_eiKg(b.kg_base50)+' kg de bagaço a 50% · '+_eiKg(b.kg_na_ms_recente)+' kg na MS de hoje ('+_eiPct(b.ms_recente)+'%)',_EI_V);
+  const mc=_eiPct(b.ms_compra||50);h+=L('Regra da MS ('+mc+'% na compra)',_eiKg(b.ms_kg)+' kg de MS','= '+_eiKg(b.kg_base50)+' kg de bagaço a '+mc+'% · '+_eiKg(b.kg_na_ms_recente)+' kg na MS de hoje ('+_eiPct(b.ms_recente)+'%)',_EI_V);
   h+=L('Quando acaba pela regra',acM,(b.acaba_ms?'':'sobram ~'+_eiKg(b.sobra_ms_kg_no_ultimo_abate)+' kg (na MS de hoje) no último abate · ')+'no ritmo de hoje ('+_eiKg(b.consumo_ms_dia)+' kg de MS/dia): '+_eiDm(b.acaba_ms_ritmo),b.acaba_ms?_eiCorDias(b.dias_ms):_EI_V);
-  h+='<div style="font-size:10.5px;color:'+_EI_MT+';margin-top:5px">Entra a 50% de MS na compra e sai pela MS medida em cada carga. O Saicon baixa pelo peso: com o bagaço molhado sai mais quilo do que o bagaço que existe.</div></div>';
+  h+='<div style="font-size:10.5px;color:'+_EI_MT+';margin-top:5px">Entra a '+mc+'% de MS na compra e sai pela MS medida em cada carga. O Saicon baixa pelo peso: com o bagaço molhado sai mais quilo do que o bagaço que existe.</div></div>';
   return h;
 }
 
@@ -28355,7 +28355,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.14-bagaco-ms</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.14-bagaco-ms44</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
