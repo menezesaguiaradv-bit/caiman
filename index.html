@@ -9876,13 +9876,16 @@ async function _eiCarregar(forcar){
       try{
         const rc=await fetch(raiz+"/rest/v1/dados_v2?id=eq."+encodeURIComponent("EMPRESA::caiman_est_cache")+"&select=dados",{headers:h});
         if(rc.ok){const l=await rc.json();const c=l&&l[0]?JSON.parse(l[0].dados):null;
-          if(c&&c.ts&&Date.now()-Date.parse(c.ts)<45*60*1000&&c.estoque&&c.estoque.length)res=[c.estoque,c.proj,c.uso,c.prog,c.currais];}
+          if(c&&c.ts&&Date.now()-Date.parse(c.ts)<45*60*1000&&c.estoque&&c.estoque.length)res=[c.estoque,c.proj,c.uso,c.prog,c.currais,c.bagaco_ms||null];}
       }catch(e){console.warn("cache do estoque:",e);}
       if(!res){
         const ler=async function(f){const r=await fetch(base+f,{method:"POST",headers:h,body:"{}"});if(!r.ok)throw new Error(f+" "+r.status);return r.json();};
         res=[];for(const f of ["caiman_est_estoque","caiman_est_proj","caiman_est_uso","caiman_est_prog","caiman_est_currais"])res.push(await ler(f));
+        res.push(null);
       }
-      _EI.dados={estoque:res[0]||[],proj:res[1]||[],uso:res[2]||[],prog:res[3]||[],currais:res[4]||[]};_EI.ts=Date.now();_EI.erro=null;
+      /* 14/12 (ele): bagaco pela regra da materia seca (caiman_bagaco_ms). Se o cache nao trouxe, le a funcao. */
+      if(!res[5]){try{const rb=await fetch(base+"caiman_bagaco_ms",{method:"POST",headers:h,body:"{}"});if(rb.ok)res[5]=await rb.json();}catch(e){console.warn("bagaco ms:",e);}}
+      _EI.dados={estoque:res[0]||[],proj:res[1]||[],uso:res[2]||[],prog:res[3]||[],currais:res[4]||[],bagms:(res[5]&&res[5][0])||null};_EI.ts=Date.now();_EI.erro=null;
       return _EI.dados;
     }catch(e){_EI.erro=String(e&&e.message||e);console.warn("estoque pelas dietas:",e);return _EI.dados;}
     finally{_EI.carregando=null;}
@@ -9908,6 +9911,7 @@ async function _eiRender(){
         '<div style="font-size:11px;font-weight:700;color:'+c+'">acaba '+_eiDm(r.acaba_conf)+'</div></div>';});
     h+='</div>';
   }else h+='<div style="font-size:13px;font-weight:700;color:'+_EI_V+';margin-bottom:12px">Todos os insumos do cocho chegam ao último abate ('+_eiDm(ult)+').</div>';
+  h+=_eiBagacoHtml();
   h+='<div style="font-size:12.5px;font-weight:700;color:#1f241f;margin:4px 0 2px">Todos os insumos</div>';
   E.forEach(function(r){
     const dd=_eiDias(r),a=_eiAcaba(r),c=_eiCorDias(dd),w=dd==null?100:Math.max(2,Math.min(100,+dd/hor*100));
@@ -9921,6 +9925,22 @@ async function _eiRender(){
   box.innerHTML=h;
 }
 function _eiAbrir(nome){_EI.sel=nome;irPara("estinsumo");}
+/* 14/12/2026 (ele: "coloque o que de fato esta no Saicon como materia natural e o estoque com a regra da materia
+   seca, e que dia acaba cada um"). Regra: bagaco entra a 50% de MS na compra e sai pela MS medida em cada carga.
+   A conta e do Supabase (caiman_bagaco_ms); aqui so mostra. Nada muda no Saicon. */
+function _eiBagacoHtml(){
+  const b=_EI.dados&&_EI.dados.bagms;if(!b)return "";
+  const L=function(t,v,sub,cor){return '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 0;border-bottom:1px solid '+_EI_BD+'"><div style="font-size:12.5px;color:#1f241f">'+t+(sub?'<div style="font-size:11px;color:'+_EI_MT+'">'+sub+'</div>':'')+'</div><div style="font-size:13px;font-weight:700;color:'+(cor||"#1f241f")+';white-space:nowrap;text-align:right">'+v+'</div></div>';};
+  const acS=b.acaba_saicon?'acaba '+_eiDm(b.acaba_saicon):'chega ao abate';
+  const acM=b.acaba_ms?'acaba '+_eiDm(b.acaba_ms):'chega ao último abate ('+_eiDm(b.ultimo_abate)+')';
+  let h='<div style="background:#FBF8F0;border:1px solid '+_EI_BD+';border-left:4px solid '+_EI_D+';border-radius:8px;padding:8px 12px;margin:2px 0 14px">'+
+    '<div style="font-size:12.5px;font-weight:700;color:#1f241f;margin-bottom:2px">Bagaço de cana — Saicon × regra da matéria seca</div>';
+  h+=L('Saicon (matéria natural)',_eiKg(b.saldo_saicon)+' kg',acS+' pelo Saicon',_eiCorDias(b.dias_saicon));
+  h+=L('Regra da MS (50% na compra)',_eiKg(b.ms_kg)+' kg de MS','= '+_eiKg(b.kg_base50)+' kg de bagaço a 50% · '+_eiKg(b.kg_na_ms_recente)+' kg na MS de hoje ('+_eiPct(b.ms_recente)+'%)',_EI_V);
+  h+=L('Quando acaba pela regra',acM,(b.acaba_ms?'':'sobram ~'+_eiKg(b.sobra_ms_kg_no_ultimo_abate)+' kg (na MS de hoje) no último abate · ')+'no ritmo de hoje ('+_eiKg(b.consumo_ms_dia)+' kg de MS/dia): '+_eiDm(b.acaba_ms_ritmo),b.acaba_ms?_eiCorDias(b.dias_ms):_EI_V);
+  h+='<div style="font-size:10.5px;color:'+_EI_MT+';margin-top:5px">Entra a 50% de MS na compra e sai pela MS medida em cada carga. O Saicon baixa pelo peso: com o bagaço molhado sai mais quilo do que o bagaço que existe.</div></div>';
+  return h;
+}
 
 /* ---------- grafico de linhas em SVG (varias series, como os do app) ---------- */
 function _eiSvg(series,dias,o){
@@ -10079,6 +10099,7 @@ async function _eiRenderInsumo(){
   if(!M){box.innerHTML='<div class="ptitle">'+_eiEsc(nome||"Insumo")+'</div><div style="font-size:12px;color:#999">'+(_EI.erro?"Não consegui ler do servidor ("+_eiEsc(_EI.erro)+").":"Este insumo não tem consumo nos últimos 7 dias.")+'</div>';return;}
   let h='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap"><div><div class="ptitle">'+_eiEsc(nome)+'</div><div class="psub-h">Estoque da Pinheiral · saldo do Saicon · a mesma conta do Painel Caiman</div></div>'+
     '<button onclick="_eiPdf()" style="background:#fff;border:1px solid var(--v);color:var(--v);padding:7px 14px;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer">Exportar PDF</button></div>';
+  if(/baga/i.test(nome||""))h+='<div style="margin-top:10px"></div>'+_eiBagacoHtml();
   M.secs.forEach(function(s){
     if(s.t==="frase")h+='<div style="background:#FBF8F0;border-left:4px solid '+_EI_D+';border-radius:6px;padding:10px 12px;font-size:14px;line-height:1.5;margin:10px 0 12px">'+_eiEsc(s.txt)+'</div>';
     else if(s.t==="tiles")h+=_eiTiles(s.k);
@@ -28334,7 +28355,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.10-custo-engorda</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.14-bagaco-ms</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
