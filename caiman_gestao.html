@@ -7085,7 +7085,7 @@ function _pdfSaidaLote(doc,y,lt,pesoFim){
   var VD=[35,67,45],OU=[184,148,79],hoje=todayStr(),ontem=addDias(hoje,-1),cab=+lt.qtd||0;
   var nd=diasEntre(lt.dtE,ontem)+1;if(nd<2)return y;
   var ser=[];try{ser=ncxSerie(lt,ontem,nd);}catch(e){}
-  var mnT=0,msT=0,cabD=0,diasT=0;ser.forEach(function(x){if(x.tot==null||x.ms==null)return;mnT+=x.tot;msT+=x.ms*x.cab;cabD+=x.cab;diasT++;});
+  var mnT=0,msT=0,cabD=0,diasT=0,pvS=0,pvN=0;ser.forEach(function(x){if(x.tot==null||x.ms==null)return;mnT+=x.tot;msT+=x.ms*x.cab;cabD+=x.cab;diasT++;if(x.pct>0){pvS+=x.pct;pvN++;}});
   if(!(mnT>0))return y;
   var n0=function(v){return Math.round(v).toLocaleString("pt-BR");},n2=function(v){return (+v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};
   var R=function(v){return "R$ "+Math.round(v).toLocaleString("pt-BR");},R2=function(v){return "R$ "+n2(v);};
@@ -7098,9 +7098,9 @@ function _pdfSaidaLote(doc,y,lt,pesoFim){
   y=_pdfLinha(doc,y,"Matéria seca (MS) consumida pelo lote",n0(msT)+" kg  ("+n2(msT/1000)+" t)");
   y=_pdfLinha(doc,y,"MN por cabeça no ciclo · média por dia",n0(cabD?mnT/cabD*diasT:0)+" kg · "+n2(cabD?mnT/cabD:0)+" kg/dia");
   y=_pdfLinha(doc,y,"MS por cabeça no ciclo · média por dia",n0(msCab)+" kg · "+n2(cabD?msT/cabD:0)+" kg/dia");
+  if(pvN)y=_pdfLinha(doc,y,"Consumo médio de MS por cabeça em % do PV",n2(pvS/pvN)+"%"+(+lt.metaPV>0?"  (meta "+n2(+lt.metaPV)+"%)":""));
   y=_pdfLinha(doc,y,"Teor de MS da dieta (média)",n2(msT/mnT*100)+"%");
   if(ganho>0){y=_pdfLinha(doc,y,"Ganho por cabeça · conversão alimentar",n0(ganho)+" kg · "+n2(msCab/ganho)+" kg MS por kg ganho");}
-  if(arrProd>0.3)y=_pdfLinha(doc,y,"Arrobas produzidas por cabeça · kg MS por @",n2(arrProd)+" @ · "+n0(msCab/arrProd)+" kg MS");
   y+=4;
   /* custos */
   var nutL=0;try{nutL=+custoPlanVsReal(lt).real||0;}catch(e){}
@@ -7108,15 +7108,16 @@ function _pdfSaidaLote(doc,y,lt,pesoFim){
   /* operacional igual ao _acCustoArrHoje: cOp do cadastro proporcional aos dias; sem ele, R$ 2,50/cab/dia */
   var diasTot=(lt.dtAbate&&lt.dtAbate>lt.dtE)?diasEntre(lt.dtE,lt.dtAbate):diasC;
   var compraC=+(lt.custoBoi||lt.tot||0),opC=(+lt.cOp>0)?(+lt.cOp)*Math.min(1,diasC/Math.max(1,diasTot)):2.5*diasC;
+  var nutF="tratos do Saicon";if(!(nutL>0)&&+lt.cNutri>0&&cab){nutL=(+lt.cNutri)*Math.min(1,diasC/Math.max(1,diasTot))*cab;nutF="cadastro, proporcional aos dias";}
   var nutC=cab?nutL/cab:0,totC=compraC+nutC+opC;
   nova(70);y=_pdfSecao(doc,y,"Custos do lote ("+cab+" cabeças, "+diasC+" dias de cocho)");
   if(compraC>0)y=_pdfLinha(doc,y,"Compra dos animais",R(compraC*cab)+"  ("+R(compraC)+"/cab)");
-  y=_pdfLinha(doc,y,"Nutrição (tratos lançados)",nutL>0?R(nutL)+"  ("+R(nutC)+"/cab · "+R2(nutC/Math.max(1,diasT))+"/cab/dia)":"sem custo nos tratos");
-  if(nutL>0)y=_pdfLinha(doc,y,"Custo da MS consumida",R2(nutL/msT)+" por kg MS · "+R2(nutL/mnT)+" por kg MN");
+  y=_pdfLinha(doc,y,"Custo de nutrição do lote ("+nutF+")",nutL>0?R(nutL):"sem custo lançado");
+  if(nutL>0){y=_pdfLinha(doc,y,"Custo de nutrição por cabeça · por cabeça/dia",R(nutC)+" · "+R2(nutC/Math.max(1,diasT))+"/dia");
+    y=_pdfLinha(doc,y,"Custo de nutrição por kg de MS · por kg de MN",R2(nutL/msT)+" · "+R2(nutL/mnT));}
   y=_pdfLinha(doc,y,"Operacional"+((+lt.cOp>0)?" (cadastro, proporcional)":" (R$ 2,50/cab/dia)"),R(opC*cab)+"  ("+R(opC)+"/cab)");
   doc.setFont("helvetica","bold");y=_pdfLinha(doc,y,"Custo total do lote",R(totC*cab)+"  ("+R(totC)+"/cab)");doc.setFont("helvetica","normal");
-  if(ca&&ca.valor>0)y=_pdfLinha(doc,y,"Custo da @ produzida (nutrição + operacional)",R2(ca.valor)+" por @");
-  if(pf>0&&totC>0)y=_pdfLinha(doc,y,"Custo total por @ do boi pronto ("+n0(pf)+" kg a "+n2(AC_REND*100).replace(/,?0+$/,"")+"%)",R2(totC/(pf*AC_REND/15))+" por @");
+  /* 27/12 (ele): "nao sabemos ainda o rendimento do gado ... nao adianta prever o custo da @ produzida" -> sem arroba no relatorio de saida */
   y+=4;
   /* energia: diaria e media semanal, ciclo inteiro */
   var S=null;try{S=_serieHist(ontem,lt.id,lt.dtE);}catch(e){}
@@ -28543,7 +28544,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-relatorio-saida</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-saida-pv</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
