@@ -7130,8 +7130,10 @@ function pdfCurvaConsumoMS(loteId){
       var pv=0;try{pv=+pesoProjetadoLoteEm(l,x.dia)||0;}catch(e){}if(pv>0)dm.push([x.dia,pv*meta/100]);
       var w=Math.floor(diasEntre(l.dtE,x.dia)/7);if(!sem[w]){sem[w]={w:w,ini:x.dia,fim:x.dia,ms:0,pv:0,npv:0,n:0,mn:0};ord.push(w);}
       var o=sem[w];o.fim=x.dia;o.ms+=x.ms;o.mn+=x.mn||0;o.n++;if(x.pct>0){o.pv+=x.pct;o.npv++;}});
-    var S=ord.map(function(w){var o=sem[w];return {w:w,ini:o.ini,fim:o.fim,n:o.n,v:o.ms/o.n,pv:o.npv?o.pv/o.npv:null,mn:o.mn/o.n};});
-    return {l:l,dd:dd,dp:dp,dm:dm,S:S,meta:meta};}).filter(function(d){return d.dd.length>1;});
+    var acMS=0,acMN=0;
+    var S=ord.map(function(w){var o=sem[w];acMS+=o.ms;acMN+=o.mn;return {w:w,ini:o.ini,fim:o.fim,n:o.n,v:o.ms/o.n,pv:o.npv?o.pv/o.npv:null,mn:o.mn/o.n,acMS:acMS,acMN:acMN};});
+    /* 27/12 (ele: "quero que apareca o consumo total cabeca nessa curva"): total por cabeca no ciclo = soma do MS/cab de cada dia */
+    return {l:l,dd:dd,dp:dp,dm:dm,S:S,meta:meta,totMS:acMS,totMN:acMN};}).filter(function(d){return d.dd.length>1;});
   if(!dados.length){alert("Sem tratos lançados para montar a curva.");return;}
   var jsPDF=window.jspdf.jsPDF,doc=new jsPDF({unit:"mm",format:"a4"});
   var y=_pdfCabecalho(doc,"Curva de consumo de MS"+(umSo?" — "+dados[0].l.pasto:""));
@@ -7156,34 +7158,41 @@ function pdfCurvaConsumoMS(loteId){
     doc.setFont("helvetica","bold");doc.setFontSize(6.5);fins.forEach(function(f){doc.setTextColor(f.c[0],f.c[1],f.c[2]);doc.text(f.t,f.x+1.5,f.y+0.9);});doc.setFont("helvetica","normal");
     y+=h+6;})();
   /* quadro resumo */
-  var cols=[["Curral",20],["Entrada",38],["Abate",58],["Dias",78],["Média do ciclo",92],["Últ. 7 dias",120],["Maior semana",144],["% PV médio",172]];
+  var cols=[["Curral",20],["Entrada",35],["Abate",51],["Dias",67],["Total MS/cab",78],["Média/dia",101],["Últ. 7 dias",120],["Maior semana",140],["% PV",174]];
   doc.setFillColor(35,67,45);doc.rect(20,y,170,6,"F");doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(255,255,255);cols.forEach(function(c){doc.text(c[0],c[1]+2,y+4.2);});y+=6;doc.setFont("helvetica","normal");
   dados.forEach(function(d,i){var t=d.dd.reduce(function(a,q){return a+q[1];},0)/d.dd.length,u=d.dd.slice(-7),u7=u.reduce(function(a,q){return a+q[1];},0)/u.length;
     var mx=d.S.reduce(function(m,s){return s.v>m.v?s:m;},{v:0,w:0}),pv=d.dp.length?d.dp.reduce(function(a,q){return a+q[1];},0)/d.dp.length:null;
     if(i%2===0){doc.setFillColor(247,246,242);doc.rect(20,y,170,5.6,"F");}
     var c=CORES[i%CORES.length];doc.setFillColor(c[0],c[1],c[2]);doc.rect(20,y,1.2,5.6,"F");
     doc.setTextColor(35,67,45);doc.setFont("helvetica","bold");doc.text(String(d.l.pasto),22.5,y+3.9);doc.setFont("helvetica","normal");doc.setTextColor(60,60,60);
-    doc.text(fmtData(d.l.dtE).slice(0,5),40,y+3.9);doc.text(d.l.dtAbate?fmtData(d.l.dtAbate).slice(0,5):"—",60,y+3.9);doc.text(String(d.dd.length),80,y+3.9);
-    doc.setFont("helvetica","bold");doc.text(n2(t)+" kg",94,y+3.9);doc.setFont("helvetica","normal");doc.text(n2(u7)+" kg",122,y+3.9);
-    doc.text(n2(mx.v)+" kg (S"+(mx.w+1)+")",146,y+3.9);doc.text(pv!=null?n2(pv)+"%":"—",174,y+3.9);y+=5.6;});
+    doc.text(fmtData(d.l.dtE).slice(0,5),37,y+3.9);doc.text(d.l.dtAbate?fmtData(d.l.dtAbate).slice(0,5):"—",53,y+3.9);doc.text(String(d.dd.length),69,y+3.9);
+    doc.setFont("helvetica","bold");doc.text(Math.round(d.totMS).toLocaleString("pt-BR")+" kg",80,y+3.9);doc.setFont("helvetica","normal");doc.text(n2(t)+" kg",103,y+3.9);doc.text(n2(u7)+" kg",122,y+3.9);
+    doc.text(n2(mx.v)+" kg (S"+(mx.w+1)+")",142,y+3.9);doc.text(pv!=null?n2(pv)+"%":"—",176,y+3.9);y+=5.6;});
   }
   /* um curral por pagina */
   dados.forEach(function(d,ix){
     if(!umSo||ix>0){doc.addPage();y=18;}var l=d.l,cab=+l.qtd||0,t=d.dd.reduce(function(a,q){return a+q[1];},0)/d.dd.length,d0=d.dd[0][0],d1=d.dd[d.dd.length-1][0];
     y=_pdfSecao(doc,y,"Curral "+l.pasto+" — "+cab+" cab · entrada "+fmtData(l.dtE)+(l.dtAbate?" · abate "+fmtData(l.dtAbate):"")+" · "+d.dd.length+" dias de trato");
-    _pdfCurvaGraf(doc,20,y,170,92,{tit:"MS por cabeça (kg/dia) · média do ciclo "+n2(t)+" kg",dias:d.dd,sem:d.S,meta:d.dm,metaNome:"Meta "+n2(d.meta)+"% PV",dec:1,d0:d0,d1:d1});
-    y+=96;
-    if(d.dp.length>1){_pdfCurvaGraf(doc,20,y,170,58,{tit:"Consumo de MS em % do PV",dias:d.dp,sem:d.S.filter(function(s){return s.pv!=null;}).map(function(s){return {w:s.w,ini:s.ini,fim:s.fim,v:s.pv};}),meta:d.meta,metaNome:"Meta "+n2(d.meta)+"%",dec:2,d0:d0,d1:d1});y+=62;}
-    var cc=[["Sem.",20],["Período",32],["Dias",62],["MS/cab/dia",76],["Variação",104],["% do PV",128],["MN/cab/dia",150],["vs meta",174]];
+    (function(){var pvm=d.dp.length?d.dp.reduce(function(a,q){return a+q[1];},0)/d.dp.length:null;
+      var kp=[["MS total por cabeça",Math.round(d.totMS).toLocaleString("pt-BR")+" kg"],["MN total por cabeça",Math.round(d.totMN).toLocaleString("pt-BR")+" kg"],["MS por cabeça/dia",n2(t)+" kg"],["MS em % do PV (média)",pvm!=null?n2(pvm)+"%":"—"]];
+      var kw=(170-3*3)/4;kp.forEach(function(k,i){var x=20+i*(kw+3);doc.setFillColor(247,244,236);doc.rect(x,y,kw,15,"F");doc.setFillColor(184,148,79);doc.rect(x,y,1.2,15,"F");
+        doc.setFont("helvetica","normal");doc.setFontSize(6.6);doc.setTextColor(120,120,115);doc.text(k[0].toUpperCase(),x+3,y+4.8);
+        doc.setFont("helvetica","bold");doc.setFontSize(12.5);doc.setTextColor(35,67,45);doc.text(k[1],x+3,y+11.8);});
+      doc.setFont("helvetica","normal");y+=19;})();
+    _pdfCurvaGraf(doc,20,y,170,84,{tit:"MS por cabeça (kg/dia) · total no ciclo "+Math.round(d.totMS).toLocaleString("pt-BR")+" kg por cabeça",dias:d.dd,sem:d.S,meta:d.dm,metaNome:"Meta "+n2(d.meta)+"% PV",dec:1,d0:d0,d1:d1});
+    y+=88;
+    if(d.dp.length>1){_pdfCurvaGraf(doc,20,y,170,52,{tit:"Consumo de MS em % do PV",dias:d.dp,sem:d.S.filter(function(s){return s.pv!=null;}).map(function(s){return {w:s.w,ini:s.ini,fim:s.fim,v:s.pv};}),meta:d.meta,metaNome:"Meta "+n2(d.meta)+"%",dec:2,d0:d0,d1:d1});y+=56;}
+    var cc=[["Sem.",20],["Período",29],["Dias",53],["MS/cab/dia",61],["Variação",84],["% do PV",102],["MN/cab/dia",119],["MS acum./cab",139],["vs meta",168]];
     doc.setFillColor(35,67,45);doc.rect(20,y,170,5.6,"F");doc.setFont("helvetica","bold");doc.setFontSize(7.2);doc.setTextColor(255,255,255);cc.forEach(function(c){doc.text(c[0],c[1]+2,y+3.9);});y+=5.6;doc.setFont("helvetica","normal");
     var ant=null;
     d.S.forEach(function(s,k){if(y>286){doc.addPage();y=18;}
       if(k%2===0){doc.setFillColor(247,246,242);doc.rect(20,y,170,4.6,"F");}
-      doc.setTextColor(60,60,60);doc.text("S"+(s.w+1),22,y+3.3);doc.text(fmtData(s.ini).slice(0,5)+" a "+fmtData(s.fim).slice(0,5),34,y+3.3);doc.text(String(s.n),64,y+3.3);
-      doc.setFont("helvetica","bold");doc.setTextColor(35,67,45);doc.text(n2(s.v)+" kg",78,y+3.3);doc.setFont("helvetica","normal");
-      if(ant!=null){var dv=(s.v-ant)/ant*100;if(Math.abs(dv)<0.05)dv=0;doc.setTextColor(dv<-3?163:60,dv<-3?45:60,dv<-3?45:60);doc.text((dv>0?"+":"")+dv.toFixed(1).replace(".",",")+"%",106,y+3.3);}else{doc.setTextColor(150,150,150);doc.text("—",106,y+3.3);}
-      doc.setTextColor(60,60,60);doc.text(s.pv!=null?n2(s.pv)+"%":"—",130,y+3.3);doc.text(n2(s.mn)+" kg",152,y+3.3);
-      if(s.pv!=null){var vm=s.pv-d.meta;doc.setTextColor(vm<0?163:35,vm<0?45:67,vm<0?45:45);doc.text((vm>=0?"+":"")+vm.toFixed(2).replace(".",",")+" p.p.",176,y+3.3);}
+      doc.setTextColor(60,60,60);doc.text("S"+(s.w+1),22,y+3.3);doc.text(fmtData(s.ini).slice(0,5)+" a "+fmtData(s.fim).slice(0,5),31,y+3.3);doc.text(String(s.n),55,y+3.3);
+      doc.setFont("helvetica","bold");doc.setTextColor(35,67,45);doc.text(n2(s.v)+" kg",63,y+3.3);doc.setFont("helvetica","normal");
+      if(ant!=null){var dv=(s.v-ant)/ant*100;if(Math.abs(dv)<0.05)dv=0;doc.setTextColor(dv<-3?163:60,dv<-3?45:60,dv<-3?45:60);doc.text((dv>0?"+":"")+dv.toFixed(1).replace(".",",")+"%",86,y+3.3);}else{doc.setTextColor(150,150,150);doc.text("—",86,y+3.3);}
+      doc.setTextColor(60,60,60);doc.text(s.pv!=null?n2(s.pv)+"%":"—",104,y+3.3);doc.text(n2(s.mn)+" kg",121,y+3.3);
+      doc.setFont("helvetica","bold");doc.text(Math.round(s.acMS).toLocaleString("pt-BR")+" kg",141,y+3.3);doc.setFont("helvetica","normal");
+      if(s.pv!=null){var vm=s.pv-d.meta;doc.setTextColor(vm<0?163:35,vm<0?45:67,vm<0?45:45);doc.text((vm>=0?"+":"")+vm.toFixed(2).replace(".",",")+" p.p.",170,y+3.3);}
       ant=s.v;y+=4.6;});
     doc.setFontSize(6.8);doc.setTextColor(120,120,115);if(y<284)doc.text("Variação: média da semana contra a anterior (vermelho: queda maior que 3%). vs meta: % do PV da semana menos a meta do lote ("+n2(d.meta)+"%).",20,y+4.5);
   });
@@ -28693,7 +28702,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-curva-curral</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-curva-total</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
