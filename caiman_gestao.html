@@ -6070,7 +6070,7 @@ function renderAnimaisLote(){
            entrada dos identificados (354 kg) e GMD "—" mesmo com o A5 pesado (531 kg). Pesagem do lote mais nova
            que a dos bois manda nos dois cartoes. */
         var lp=null;try{var _lt=getLotes().find(function(l){return !l.vendido&&l.ultimaPesagem&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(L.fazenda,L.pasto);});lp=_lt?_alLotePesado(_lt):null;}catch(e){}
-        if(lp&&!(r.comGmd>0))return card("Peso na última pesagem",Math.round(lp.peso).toLocaleString("pt-BR")+" kg","pesagem do lote em "+fmtData(lp.data))+
+        if(lp&&!(r.comGmd>0))return card("Peso na última pesagem",Math.round(lp.peso).toLocaleString("pt-BR")+" kg",(lp.pesoJejum?"cheio · "+Math.round(lp.pesoJejum).toLocaleString("pt-BR")+" kg em jejum · ":"")+"pesagem do lote em "+fmtData(lp.data))+
           card("GMD da pesagem",lp.gmd!=null?lp.gmd.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia":"—",lp.pe>0&&lp.dias>0?"de "+Math.round(lp.pe)+" a "+Math.round(lp.peso)+" kg em "+lp.dias+" dias":"");
         return card(r.comGmd?"Peso médio hoje":"Peso na última pesagem",r.pesoMedio?r.pesoMedio+" kg":"—",r.min!=null?"de "+r.min.toFixed(0)+" a "+r.max.toFixed(0)+" kg":"")+
           card("GMD médio",r.gmdMedio!=null?r.gmdMedio.toFixed(3):"—",r.comGmd+" com 2+ pesagens");
@@ -6676,8 +6676,9 @@ function _aplicarPlanoLotes(plano){
     l.qtd=p.g.n;
     if(p.mudaPeso){
       if(!l.pesagens)l.pesagens=[];
-      l.pesagens.push({data:p.data,peso:p.media,obs:"Média da pesagem individual (identificação eletrônica)",gmdReal:null,gmdIntervalo:null});
-      l.ultimaPesagem={data:p.data,peso:p.media,gmdReal:null,gmdIntervalo:null};
+      var _jI=l.tipo==="Confinamento",_pc=_pesoCheioConf(l,p.media);
+      l.pesagens.push({data:p.data,peso:_pc,pesoJejum:_jI?p.media:undefined,jejum:_jI||undefined,obs:"Média da pesagem individual (identificação eletrônica)",gmdReal:null,gmdIntervalo:null});
+      l.ultimaPesagem=_jI?{data:p.data,peso:_pc,pesoJejum:p.media,jejum:true,gmdReal:null,gmdIntervalo:null}:{data:p.data,peso:p.media,gmdReal:null,gmdIntervalo:null};
     }
     p.extras.forEach(function(e){
       var x=lotes.find(function(y){return y.id===e.id;});if(!x)return;
@@ -7384,7 +7385,8 @@ function pdfPesagemPasto(fEnc,pEnc){
     var _gt=null;try{_gt=gmdTratosLote(_lt);}catch(e){}
     var _pp=null;try{_pp=pesoProjetadoLoteEm(_lt,todayStr());}catch(e){}
     y=_pdfLinha(doc,y,"Data da pesagem",fmtData(_lp.data));
-    y=_pdfLinha(doc,y,"Peso médio pesado",fk(_lp.peso));
+    if(_lp.pesoJejum){y=_pdfLinha(doc,y,"Peso médio na balança (em jejum)",fk(_lp.pesoJejum));y=_pdfLinha(doc,y,"Peso médio cheio (jejum de 4%, como a planilha)",fk(_lp.peso));}
+    else y=_pdfLinha(doc,y,"Peso médio pesado",fk(_lp.peso));
     if(_lp.pe>0)y=_pdfLinha(doc,y,"Entrada",fk(_lp.pe)+(_lt.dtE?" em "+fmtData(_lt.dtE):""));
     if(_lp.dias>0)y=_pdfLinha(doc,y,"Dias de cocho até a pesagem",String(_lp.dias));
     y=_pdfLinha(doc,y,"GMD da pesagem (desde a entrada)",f2(_lp.gmd));
@@ -8572,7 +8574,7 @@ function renderLotesConf(tipoManejo,containerId){
       </div>
       <div class="ltags">
         ${l.pesoE?`<span class="tag tgr">Entrada: ${l.pesoE} kg</span>`:""}
-        ${(l.ultimaPesagem&&l.ultimaPesagem.peso&&l.ultimaPesagem.data)?`<span class="tag" style="background:#23432D;color:#F7F4EC">Pesado: ${l.ultimaPesagem.peso} kg (${fmtData(l.ultimaPesagem.data)})</span>`:""}
+        ${(l.ultimaPesagem&&l.ultimaPesagem.peso&&l.ultimaPesagem.data)?`<span class="tag" style="background:#23432D;color:#F7F4EC">Pesado: ${Math.round(l.ultimaPesagem.peso)} kg${l.ultimaPesagem.jejum?" cheio ("+_txtJejum(l.ultimaPesagem)+")":""} (${fmtData(l.ultimaPesagem.data)})</span>`:""}
         ${(function(){var pp=pesoProjetadoLote(l);return pp?`<span class="tag tg">Hoje (${fmtData(todayStr())}): ${pp} kg</span>`:"";})()}
         ${(function(){const g=_gmdRealLote(l);if(g==null)return"";const bg=g>=1?'#E8F5E9':(g>0?'#FFF3E0':'#FFEBEE'),fg=g>=1?'#1B5E20':(g>0?'#E65100':'#C62828');return `<span class="tag" style="background:${bg};color:${fg}">GMD real: ${g.toFixed(3)} (${fmtData(l.ultimaPesagem.data)})</span>`;})()}
         ${l.custoBoi?`<span class="tag" style="background:#FFF8E1;color:#E65100">Custo boi: ${brl(l.custoBoi)}${l.custoBoisN?` · média de ${l.custoBoisN} de ${l.custoBoisTot} bois`:""}</span>`:""}
@@ -24667,11 +24669,17 @@ async function renderComprasFornecedores(){
 
 /* 27/12/2026 (ele: "tem que aparecer la o GMD DA PESAGEM"): pesagem do LOTE (peso medio, Registrar pesagem) e o
    GMD dela, sempre desde a ENTRADA (o mesmo do _gmdRealLote) */
+/* 27/12/2026 (ele: "sempre que pesamos no confinamento e em jejum"): pesagem de lote de Confinamento e gravada ja como
+   PESO CHEIO = peso da balanca / 0,96 (o mesmo desconto de 4% da planilha do Toninho), com pesoJejum = o da balanca e
+   jejum:true. Assim GMD, projecao, Bia e relatorios comparam cheio com cheio (a entrada e cheia). */
+var JEJUM_CONF=0.04;
+function _pesoCheioConf(lote,pesoBalanca){var p=+pesoBalanca||0;return (lote&&lote.tipo==="Confinamento"&&p>0)?+(p/(1-JEJUM_CONF)).toFixed(1):p;}
+function _txtJejum(up){return (up&&up.jejum&&+up.pesoJejum>0)?Math.round(+up.pesoJejum).toLocaleString("pt-BR")+" kg em jejum":"";}
 function _alLotePesado(lt){
   var up=lt&&lt.ultimaPesagem;if(!(up&&up.peso>0&&up.data))return null;
   var pe=+(lt.pesoE||lt.peso)||0,d=lt.dtE?diasEntre(lt.dtE,up.data):0;
   var g=(pe>0&&d>0)?(up.peso-pe)/d:(up.gmdReal!=null?+up.gmdReal:null);
-  return {peso:+up.peso,data:up.data,gmd:g,pe:pe,dias:d};
+  return {peso:+up.peso,data:up.data,gmd:g,pe:pe,dias:d,pesoJejum:up.jejum?+up.pesoJejum:null};
 }
 function renderCurraisGrade(){
   var el=document.getElementById("conf-grade");if(!el)return;
@@ -24693,7 +24701,7 @@ function renderCurraisGrade(){
       '<div style="font-size:24px;font-weight:700;color:'+V+';line-height:1.1;margin:2px 0 4px">'+(parseInt(l.qtd)||0).toLocaleString("pt-BR")+' <span style="font-size:12px;font-weight:500;color:#7A7668">cab.'+(dias!=null?' · dia '+dias:'')+'</span></div>'+
       /* 27/12/2026 (ele: "quando pesar, tem que aparecer no card do curral o peso que eu registrei"): linha do peso
          pesado (ultimaPesagem do lote, gravada em salvarPesagem) e o peso de hoje projetado a partir dela */
-      (function(){var up=l.ultimaPesagem;if(!(up&&up.peso&&up.data))return "";var ps=_alLotePesado(l);return li("Pesado "+fmtData(up.data).slice(0,5),Math.round(+up.peso).toLocaleString("pt-BR")+" kg",V)+(ps&&ps.gmd!=null?li("GMD da pesagem",ps.gmd.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia",V):"");})()+
+      (function(){var up=l.ultimaPesagem;if(!(up&&up.peso&&up.data))return "";var ps=_alLotePesado(l);return li("Pesado "+fmtData(up.data).slice(0,5)+(up.jejum?" (cheio)":""),Math.round(+up.peso).toLocaleString("pt-BR")+" kg",V)+(ps&&ps.gmd!=null?li("GMD da pesagem",ps.gmd.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia",V):"");})()+
       (function(){var pp=null;try{pp=pesoProjetadoLoteEm(l,hoje);}catch(e){}return li("Peso hoje (proj.)",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+
       li("MS/cab ontem",c?f1(c.cab>0?c.ms/c.cab:null,2)+" kg":"—")+
       li("% PV (MS)",c&&c.pctPvMS?f1(c.pctPvMS,2)+"%":"—")+
@@ -24837,7 +24845,7 @@ function _pcBlocoCurral(L,lt,parte){
   function it(r,v){return '<div style="flex:1;min-width:96px;text-align:center"><div style="font-size:10px;color:#7A7668;text-transform:uppercase">'+r+'</div><div style="font-size:14px;font-weight:700;color:#1f241f">'+v+'</div></div>';}
   h+='<div style="background:#F7F4EC;border:1px solid '+BD+';border-left:4px solid '+V+';border-radius:8px;padding:10px 12px;margin-bottom:12px"><div style="font-size:12px;font-weight:700;color:'+V+';margin-bottom:6px">Lote · Confinamento</div><div style="display:flex;gap:12px 8px;flex-wrap:wrap;justify-content:space-around">'+
     it("Cabeças",(parseInt(lt.qtd)||0).toLocaleString("pt-BR"))+it("Entrada",(lt.dtE?fmtData(lt.dtE):"—")+((lt.pesoE||lt.peso)?" · "+(+(lt.pesoE||lt.peso)).toFixed(0)+" kg":""))+
-    it("Dias de cocho",dias!=null?dias:"—")+(function(){var ps=_alLotePesado(lt);if(!ps)return "";var f2=function(v){return v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};return it("Pesado em "+fmtData(ps.data).slice(0,5),Math.round(ps.peso).toLocaleString("pt-BR")+" kg")+it("GMD da pesagem",ps.gmd!=null?'<span style="color:'+V+'">'+f2(ps.gmd)+' kg/dia</span>':"—");})()+(function(){var pp=null;try{pp=pesoProjetadoLoteEm(lt,hoje);}catch(e){}return it("Peso projetado hoje",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+(function(){var g=gmdTratosLote(lt);return it("GMD pelos tratos",g?g.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia":"—");})()+it("Abate previsto",ab&&ab.data?fmtData(ab.data):"—")+it("Meta % PV",(lt.metaPV>0?lt.metaPV:2.26).toLocaleString("pt-BR")+"%")+'</div></div>';
+    it("Dias de cocho",dias!=null?dias:"—")+(function(){var ps=_alLotePesado(lt);if(!ps)return "";var f2=function(v){return v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};return it("Pesado em "+fmtData(ps.data).slice(0,5),Math.round(ps.peso).toLocaleString("pt-BR")+" kg"+(ps.pesoJejum?' <span style="font-size:11px;color:#7A7668">cheio · '+Math.round(ps.pesoJejum).toLocaleString("pt-BR")+" em jejum</span>":""))+it("GMD da pesagem",ps.gmd!=null?'<span style="color:'+V+'">'+f2(ps.gmd)+' kg/dia</span>':"—");})()+(function(){var pp=null;try{pp=pesoProjetadoLoteEm(lt,hoje);}catch(e){}return it("Peso projetado hoje",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+(function(){var g=gmdTratosLote(lt);return it("GMD pelos tratos",g?g.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia":"—");})()+it("Abate previsto",ab&&ab.data?fmtData(ab.data):"—")+it("Meta % PV",(lt.metaPV>0?lt.metaPV:2.26).toLocaleString("pt-BR")+"%")+'</div></div>';
   h+=_pcAvisoAbate(lt);
   try{h+=_pcAvisoCab(lt);}catch(e){console.warn("aviso cabecas:",e);}
   /* 14 dias: MS/cab e %PV (ncxSerie) e energia (_dadosTratosDia), mais a nota de cada dia */
@@ -25461,6 +25469,7 @@ function salvarPesagem(){
   if(!lotes[idx].pesagens)lotes[idx].pesagens=[];
   // calcular o GMD REAL medido entre a base anterior (ultima pesagem ou entrada) e esta pesagem
   var _l=lotes[idx];
+  var _pJ=peso,_jj=_l.tipo==="Confinamento";if(_jj)peso=_pesoCheioConf(_l,peso);
   var _baseP=null,_baseD=null;
   var _ult=(_l.pesagens&&_l.pesagens.length)?_l.pesagens[_l.pesagens.length-1]:null;
   if(_ult&&_ult.peso&&_ult.data){_baseP=_ult.peso;_baseD=_ult.data;}
@@ -25480,9 +25489,9 @@ function salvarPesagem(){
   }
   // sem data de entrada valida, cai para o intervalo
   if(_gmdReal==null)_gmdReal=_gmdInt;
-  lotes[idx].pesagens.push({data,peso,obs,gmdReal:_gmdReal,gmdIntervalo:_gmdInt});
+  lotes[idx].pesagens.push(_jj?{data,peso,pesoJejum:_pJ,jejum:true,obs,gmdReal:_gmdReal,gmdIntervalo:_gmdInt}:{data,peso,obs,gmdReal:_gmdReal,gmdIntervalo:_gmdInt});
   // Atualizar peso base para projeção; guardar o GMD real medido e a data
-  lotes[idx].ultimaPesagem={data,peso,gmdReal:_gmdReal,gmdIntervalo:_gmdInt};
+  lotes[idx].ultimaPesagem=_jj?{data,peso,pesoJejum:_pJ,jejum:true,gmdReal:_gmdReal,gmdIntervalo:_gmdInt}:{data,peso,gmdReal:_gmdReal,gmdIntervalo:_gmdInt};
   setLotes(lotes);
   // Gravar tambem no historico central (alimenta GMD real, alertas e relatorios)
   try{
@@ -28702,7 +28711,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-curva-total</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-pesagem-jejum</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
