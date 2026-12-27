@@ -17383,6 +17383,27 @@ function _nomeArq(nome,ext){
 function _pdfBaixarNomeado(doc,nome,exato){
   /* exato: nome com espacos e sem data automatica (27/12: "Relatorio de Saida - A5.pdf", pedido dele) */
   nome=exato?String(nome).replace(/\.pdf$/i,"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\w-]+/g,"_").replace(/_+/g,"_").replace(/^_+|_+$/g,"")+".pdf":_nomeArq(nome,"pdf");
+  /* 27/12/2026: no celular dele o link blob com download= baixava como "download (7).pdf". Agora o PDF sobe para o
+     bucket privado caiman-anexos (relatorios/) e o download vem de URL assinada com &download=<nome>: o servidor
+     manda Content-Disposition com o nome e o Android respeita. Sem login/internet (ou 20 s), cai no blob antigo. */
+  _pdfBaixarServidor(doc,nome).catch(function(e){console.warn("download pelo servidor:",e&&e.message);_pdfBaixarBlob(doc,nome);});
+}
+async function _pdfBaixarServidor(doc,nome){
+  var tok=null;try{tok=await _tokenValido();}catch(e){}
+  if(!_jwtOk(tok))throw new Error("sem login");
+  var blob=doc.output("blob"),path="relatorios/"+nome,ctl=new AbortController(),tm=setTimeout(function(){ctl.abort();},20000);
+  try{
+    var h=await _hdrAuth({"Content-Type":"application/pdf","x-upsert":"true"});
+    var r=await fetch(_sbBase()+"/storage/v1/object/caiman-anexos/"+path,{method:"POST",headers:h,body:blob,signal:ctl.signal});
+    if(!r.ok)throw new Error("upload HTTP "+r.status);
+    var h2=await _hdrAuth();
+    var r2=await fetch(_sbBase()+"/storage/v1/object/sign/caiman-anexos/"+path,{method:"POST",headers:h2,body:JSON.stringify({expiresIn:600}),signal:ctl.signal});
+    var j=await r2.json();var su=j&&(j.signedURL||j.signedUrl);
+    if(!r2.ok||!su)throw new Error("sign HTTP "+r2.status);
+    window.location.href=_sbBase()+"/storage/v1"+su+(su.indexOf("?")>=0?"&":"?")+"download="+encodeURIComponent(nome);
+  }finally{clearTimeout(tm);}
+}
+function _pdfBaixarBlob(doc,nome){
   try{
     const blob=doc.output("blob");
     const arq=new File([blob],nome,{type:"application/pdf"});
@@ -28545,7 +28566,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-saida-nome2</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-saida-nome3</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
