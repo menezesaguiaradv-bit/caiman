@@ -7228,7 +7228,7 @@ function pdfPesagemPasto(fEnc,pEnc){
   doc.text(faz+"  ·  "+(_upL&&_upL>=ultData?"pesagem do lote "+fmtData(_upL):"última pesagem "+(ultData?fmtData(ultData):"—")+"  ·  peso de hoje projetado pelo GMD de cada animal"),105,y-4,{align:"center"});
   y+=2;
   /* KPIs */
-  var cl=_cabecasLotesId(faz,pasto);
+  var cl=_cabecasLotesId(faz,pasto);if(cl==null&&_ltS&&+_ltS.qtd>0)cl=+_ltS.qtd;
   /* 27/12/2026 (ele: "tem que arrumar no relatorio em pdf"): pesagem do LOTE e GMD dela, como na tela do curral */
   var _lp=null,_lt=null;try{_lt=getLotes().find(function(l){return !l.vendido&&l.ultimaPesagem&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(faz,pasto);});_lp=_lt?_alLotePesado(_lt):null;}catch(e){}
   var f2=function(v){return v==null?"—":v.toFixed(2).replace(".",",")+" kg/dia";};
@@ -7317,7 +7317,7 @@ function pdfPesagemPasto(fEnc,pEnc){
   });
   y+=3;if(y<285){doc.setFontSize(7);doc.setTextColor(CZ[0],CZ[1],CZ[2]);doc.text("Faixa creme: abaixo de 90% do peso médio do pasto.",20,y);}
   var np=doc.internal.getNumberOfPages();for(var pg=1;pg<=np;pg++){doc.setPage(pg);try{_pdfRodape(doc);}catch(e){}}
-  if(_ltS)_pdfBaixarNomeado(doc,"Relatorio de Saida - "+String(pasto).trim(),true);else _pdfBaixarNomeado(doc,"Pesagem_"+String(pasto).replace(/[^\w-]+/g,"_")+"_"+todayStr()+".pdf");
+  if(_ltS)_pdfBaixarNomeado(doc,"Relatorio_de_Saida_"+String(pasto).trim(),true);else _pdfBaixarNomeado(doc,"Pesagem_"+String(pasto).replace(/[^\w-]+/g,"_")+"_"+todayStr()+".pdf");
 }
 (function(){
   if(typeof renderAnimais!=="function")return;
@@ -17382,7 +17382,7 @@ function _nomeArq(nome,ext){
 }
 function _pdfBaixarNomeado(doc,nome,exato){
   /* exato: nome com espacos e sem data automatica (27/12: "Relatorio de Saida - A5.pdf", pedido dele) */
-  nome=exato?String(nome).replace(/[\\/:*?"<>|]+/g,"-").replace(/\.pdf$/i,"")+".pdf":_nomeArq(nome,"pdf");
+  nome=exato?String(nome).replace(/\.pdf$/i,"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^\w-]+/g,"_").replace(/_+/g,"_").replace(/^_+|_+$/g,"")+".pdf":_nomeArq(nome,"pdf");
   try{
     const blob=doc.output("blob");
     const arq=new File([blob],nome,{type:"application/pdf"});
@@ -28545,7 +28545,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-saida-nome</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-saida-nome2</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
