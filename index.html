@@ -7087,11 +7087,17 @@ function pdfPesagemPasto(fEnc,pEnc){
   var ultData=lista.reduce(function(m,x){return x.ph.ultData&&x.ph.ultData>m?x.ph.ultData:m;},"");
   var y=_pdfCabecalho(doc,"Pesagem individual — "+pasto);
   doc.setFontSize(9);doc.setTextColor(CZ[0],CZ[1],CZ[2]);doc.setFont("helvetica","normal");
-  doc.text(faz+"  ·  última pesagem "+(ultData?fmtData(ultData):"—")+"  ·  peso de hoje projetado pelo GMD de cada animal",105,y-4,{align:"center"});
+  var _upL=null;try{var _l0=getLotes().find(function(l){return !l.vendido&&l.ultimaPesagem&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(faz,pasto);});_upL=_l0&&_l0.ultimaPesagem&&_l0.ultimaPesagem.data;}catch(e){}
+  doc.text(faz+"  ·  "+(_upL&&_upL>=ultData?"pesagem do lote "+fmtData(_upL):"última pesagem "+(ultData?fmtData(ultData):"—")+"  ·  peso de hoje projetado pelo GMD de cada animal"),105,y-4,{align:"center"});
   y+=2;
   /* KPIs */
   var cl=_cabecasLotesId(faz,pasto);
-  var kp=[["Identificados",String(r.n)],["Cabeças no lote",cl==null?"sem lote":String(cl)],["Peso médio hoje",fk(r.pesoMedio)],["GMD médio",f3(r.gmdMedio)],["Abaixo de 90%",String(r.abaixo)]];
+  /* 27/12/2026 (ele: "tem que arrumar no relatorio em pdf"): pesagem do LOTE e GMD dela, como na tela do curral */
+  var _lp=null,_lt=null;try{_lt=getLotes().find(function(l){return !l.vendido&&l.ultimaPesagem&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(faz,pasto);});_lp=_lt?_alLotePesado(_lt):null;}catch(e){}
+  var f2=function(v){return v==null?"—":v.toFixed(2).replace(".",",")+" kg/dia";};
+  var kp=(_lp&&!(r.comGmd>0))
+    ?[["Identificados",String(r.n)],["Cabeças no lote",cl==null?"sem lote":String(cl)],["Pesado em "+fmtData(_lp.data).slice(0,5),fk(_lp.peso)],["GMD da pesagem",f2(_lp.gmd)],["Abaixo de 90%",String(r.abaixo)]]
+    :[["Identificados",String(r.n)],["Cabeças no lote",cl==null?"sem lote":String(cl)],["Peso médio hoje",fk(r.pesoMedio)],["GMD médio",f3(r.gmdMedio)],["Abaixo de 90%",String(r.abaixo)]];
   var kw=(170-4*3)/5;
   kp.forEach(function(k,i){
     var x=20+i*(kw+3);
@@ -7101,6 +7107,19 @@ function pdfPesagemPasto(fEnc,pEnc){
     doc.setFontSize(12);doc.setTextColor(VD[0],VD[1],VD[2]);doc.setFont("helvetica","bold");doc.text(k[1],x+3,y+12.5);
   });
   y+=23;
+  if(_lp){
+    y=_pdfSecao(doc,y,"Pesagem do lote");
+    var _gt=null;try{_gt=gmdTratosLote(_lt);}catch(e){}
+    var _pp=null;try{_pp=pesoProjetadoLoteEm(_lt,todayStr());}catch(e){}
+    y=_pdfLinha(doc,y,"Data da pesagem",fmtData(_lp.data));
+    y=_pdfLinha(doc,y,"Peso médio pesado",fk(_lp.peso));
+    if(_lp.pe>0)y=_pdfLinha(doc,y,"Entrada",fk(_lp.pe)+(_lt.dtE?" em "+fmtData(_lt.dtE):""));
+    if(_lp.dias>0)y=_pdfLinha(doc,y,"Dias de cocho até a pesagem",String(_lp.dias));
+    y=_pdfLinha(doc,y,"GMD da pesagem (desde a entrada)",f2(_lp.gmd));
+    if(_gt)y=_pdfLinha(doc,y,"GMD pelos tratos",f2(_gt));
+    if(_pp)y=_pdfLinha(doc,y,"Peso projetado hoje",fk(_pp));
+    y+=4;
+  }
   /* grafico de barras generico: itens [{rot,n}] */
   function barras(y0,titulo,itens,cor,nota){
     y0=_pdfSecao(doc,y0,titulo);
@@ -28386,7 +28405,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-gmd-pesagem</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-pdf-pesagem</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
