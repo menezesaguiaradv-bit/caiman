@@ -7074,6 +7074,141 @@ function renderResumoIdentificados(){
 }
 
 /* PDF da pesagem individual de um pasto: KPIs, distribuicao de peso, GMD individual e a lista completa. */
+/* 27/12/2026 (ele: "quero que tenha os graficos igual da foto"): no PDF do curral, os mesmos graficos da pagina do
+   curral (_pcBlocoCurral): MS/cab, % PV e energia de 14 dias, trato programado x realizado e peso pela energia x
+   projetado. Mesmas funcoes de dados da tela (ncxSerie, _pcCards, _pcSerieEnergia). */
+/* 27/12/2026 (ele: "quero que esse relatorio seja o relatorio de saida, coloque quanto foi consumido em mn e em ms,
+   quanto custou o lote ... graficos de energia com a media semanal e diaria"). Ciclo inteiro: entrada ate ontem.
+   Consumo pelos tratos (ncxSerie), energia pela mesma serie da tela (_serieHist), custos como o acumulado (_acCustoArrHoje). */
+function _pdfSaidaLote(doc,y,lt,pesoFim){
+  if(!lt||lt.tipo!=="Confinamento"||!lt.dtE)return y;
+  var VD=[35,67,45],OU=[184,148,79],hoje=todayStr(),ontem=addDias(hoje,-1),cab=+lt.qtd||0;
+  var nd=diasEntre(lt.dtE,ontem)+1;if(nd<2)return y;
+  var ser=[];try{ser=ncxSerie(lt,ontem,nd);}catch(e){}
+  var mnT=0,msT=0,cabD=0,diasT=0;ser.forEach(function(x){if(x.tot==null||x.ms==null)return;mnT+=x.tot;msT+=x.ms*x.cab;cabD+=x.cab;diasT++;});
+  if(!(mnT>0))return y;
+  var n0=function(v){return Math.round(v).toLocaleString("pt-BR");},n2=function(v){return (+v).toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var R=function(v){return "R$ "+Math.round(v).toLocaleString("pt-BR");},R2=function(v){return "R$ "+n2(v);};
+  var nova=function(hh){if(y+hh>282){doc.addPage();y=20;}};
+  var pe=+(lt.pesoE||lt.peso)||0,diasC=diasEntre(lt.dtE,hoje),pf=+pesoFim||0;
+  if(!(pf>0)){try{pf=+pesoProjetadoLoteEm(lt,hoje)||0;}catch(e){}}
+  var msCab=cabD>0?msT/cabD*diasT:0,ganho=(pf>0&&pe>0)?pf-pe:0,arrProd=(pf>0&&pe>0)?pf*AC_REND/15-pe*0.5/15:0;
+  nova(70);y=_pdfSecao(doc,y,"Consumo do ciclo — "+fmtData(lt.dtE)+" a "+fmtData(ontem)+" ("+diasT+" dias de trato)");
+  y=_pdfLinha(doc,y,"Matéria natural (MN) consumida pelo lote",n0(mnT)+" kg  ("+n2(mnT/1000)+" t)");
+  y=_pdfLinha(doc,y,"Matéria seca (MS) consumida pelo lote",n0(msT)+" kg  ("+n2(msT/1000)+" t)");
+  y=_pdfLinha(doc,y,"MN por cabeça no ciclo · média por dia",n0(cabD?mnT/cabD*diasT:0)+" kg · "+n2(cabD?mnT/cabD:0)+" kg/dia");
+  y=_pdfLinha(doc,y,"MS por cabeça no ciclo · média por dia",n0(msCab)+" kg · "+n2(cabD?msT/cabD:0)+" kg/dia");
+  y=_pdfLinha(doc,y,"Teor de MS da dieta (média)",n2(msT/mnT*100)+"%");
+  if(ganho>0){y=_pdfLinha(doc,y,"Ganho por cabeça · conversão alimentar",n0(ganho)+" kg · "+n2(msCab/ganho)+" kg MS por kg ganho");}
+  if(arrProd>0.3)y=_pdfLinha(doc,y,"Arrobas produzidas por cabeça · kg MS por @",n2(arrProd)+" @ · "+n0(msCab/arrProd)+" kg MS");
+  y+=4;
+  /* custos */
+  var nutL=0;try{nutL=+custoPlanVsReal(lt).real||0;}catch(e){}
+  var ca=null;try{ca=_acCustoArrHoje(lt,lt.dtAbate||null);}catch(e){}
+  /* operacional igual ao _acCustoArrHoje: cOp do cadastro proporcional aos dias; sem ele, R$ 2,50/cab/dia */
+  var diasTot=(lt.dtAbate&&lt.dtAbate>lt.dtE)?diasEntre(lt.dtE,lt.dtAbate):diasC;
+  var compraC=+(lt.custoBoi||lt.tot||0),opC=(+lt.cOp>0)?(+lt.cOp)*Math.min(1,diasC/Math.max(1,diasTot)):2.5*diasC;
+  var nutC=cab?nutL/cab:0,totC=compraC+nutC+opC;
+  nova(70);y=_pdfSecao(doc,y,"Custos do lote ("+cab+" cabeças, "+diasC+" dias de cocho)");
+  if(compraC>0)y=_pdfLinha(doc,y,"Compra dos animais",R(compraC*cab)+"  ("+R(compraC)+"/cab)");
+  y=_pdfLinha(doc,y,"Nutrição (tratos lançados)",nutL>0?R(nutL)+"  ("+R(nutC)+"/cab · "+R2(nutC/Math.max(1,diasT))+"/cab/dia)":"sem custo nos tratos");
+  if(nutL>0)y=_pdfLinha(doc,y,"Custo da MS consumida",R2(nutL/msT)+" por kg MS · "+R2(nutL/mnT)+" por kg MN");
+  y=_pdfLinha(doc,y,"Operacional"+((+lt.cOp>0)?" (cadastro, proporcional)":" (R$ 2,50/cab/dia)"),R(opC*cab)+"  ("+R(opC)+"/cab)");
+  doc.setFont("helvetica","bold");y=_pdfLinha(doc,y,"Custo total do lote",R(totC*cab)+"  ("+R(totC)+"/cab)");doc.setFont("helvetica","normal");
+  if(ca&&ca.valor>0)y=_pdfLinha(doc,y,"Custo da @ produzida (nutrição + operacional)",R2(ca.valor)+" por @");
+  if(pf>0&&totC>0)y=_pdfLinha(doc,y,"Custo total por @ do boi pronto ("+n0(pf)+" kg a "+n2(AC_REND*100).replace(/,?0+$/,"")+"%)",R2(totC/(pf*AC_REND/15))+" por @");
+  y+=4;
+  /* energia: diaria e media semanal, ciclo inteiro */
+  var S=null;try{S=_serieHist(ontem,lt.id,lt.dtE);}catch(e){}
+  if(S&&S.dias&&S.dias.length>1){
+    var dd=[],sem={},ordem=[];
+    S.dias.forEach(function(d,i){var p=S.pctDia[i];if(!(p>0))return;dd.push([d,+p]);var w=Math.floor(diasEntre(lt.dtE,d)/7);
+      if(!sem[w]){sem[w]={w:w,ini:d,fim:d,p:0,n:0,mn:0,ms:0};ordem.push(w);}var o=sem[w];o.fim=d;o.p+=p;o.n++;o.mn+=S.mnCab[i];o.ms+=S.msCab[i];});
+    if(dd.length>1){
+      var ws=dd.map(function(q){var o=sem[Math.floor(diasEntre(lt.dtE,q[0])/7)];return [q[0],o.p/o.n];});
+      var md=dd.reduce(function(a,q){return a+q[1];},0)/dd.length;
+      nova(70);y=_pdfSecao(doc,y,"Energia consumida (% da meta) — diária e média semanal");
+      _pdfMiniLinha(doc,20,y,170,58,"Média do ciclo: "+Math.round(md)+"% da meta",[{pts:dd,cor:OU,nome:"Diária",fina:true},{pts:ws,cor:VD,nome:"Média semanal"},{pts:[[dd[0][0],100],[dd[dd.length-1][0],100]],cor:[160,160,150],tracejado:true,nome:"Meta"}],0,"%");
+      y+=64;
+      /* tabela por semana */
+      var cols=[["Semana",20],["Período",52],["MN/cab/dia",96],["MS/cab/dia",128],["Energia (% meta)",162]];
+      nova(14+ordem.length*5.2);
+      doc.setFillColor(35,67,45);doc.rect(20,y,170,6,"F");doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(255,255,255);
+      cols.forEach(function(c){doc.text(c[0],c[1]+2,y+4.2);});y+=6;doc.setFont("helvetica","normal");
+      ordem.forEach(function(w,i){var o=sem[w];if(y>285){doc.addPage();y=20;}
+        if(i%2===0){doc.setFillColor(247,246,242);doc.rect(20,y,170,5.2,"F");}
+        var pm=o.p/o.n;doc.setTextColor(60,60,60);
+        doc.text(String(w+1),22,y+3.7);doc.text(fmtData(o.ini).slice(0,5)+" a "+fmtData(o.fim).slice(0,5),54,y+3.7);
+        doc.text(n2(o.mn/o.n)+" kg",98,y+3.7);doc.text(n2(o.ms/o.n)+" kg",130,y+3.7);
+        if(pm<90)doc.setTextColor(163,45,45);else doc.setTextColor(35,67,45);doc.setFont("helvetica","bold");doc.text(Math.round(pm)+"%",164,y+3.7);doc.setFont("helvetica","normal");
+        y+=5.2;});
+      y+=6;
+    }
+  }
+  return y;
+}
+function _pdfMiniLinha(doc,x0,y0,w,h,tit,series,dec,un){
+  var VD=[35,67,45],CZ=[122,118,104];
+  doc.setFillColor(255,254,250);doc.setDrawColor(227,220,200);doc.setLineWidth(0.2);doc.roundedRect(x0,y0,w,h,1.5,1.5,"FD");
+  doc.setFontSize(7.5);doc.setFont("helvetica","bold");doc.setTextColor(VD[0],VD[1],VD[2]);doc.text(_pdfTxt(tit),x0+3,y0+5);
+  var X={};series.forEach(function(sr){sr.pts.forEach(function(q){X[q[0]]=1;});});X=Object.keys(X).sort();
+  if(X.length<2){doc.setFont("helvetica","normal");doc.setFontSize(7);doc.setTextColor(CZ[0],CZ[1],CZ[2]);doc.text("Sem dados suficientes.",x0+3,y0+12);return;}
+  var vs=[];series.forEach(function(sr){sr.pts.forEach(function(q){if(q[1]!=null)vs.push(+q[1]);});});
+  var mn=Math.min.apply(null,vs),mx=Math.max.apply(null,vs);if(mx-mn<1e-9){mx+=1;mn-=1;}var pd=(mx-mn)*0.15;mn-=pd;mx+=pd;
+  var px0=x0+12,px1=x0+w-4,py0=y0+9,py1=y0+h-7,ix={};X.forEach(function(d,i){ix[d]=i;});
+  var sx=function(i){return px0+(px1-px0)*i/(X.length-1);},sy=function(v){return py1-(py1-py0)*(v-mn)/(mx-mn);};
+  var fm=function(v){return (+v).toLocaleString("pt-BR",{minimumFractionDigits:dec,maximumFractionDigits:dec});};
+  doc.setDrawColor(239,234,220);doc.setLineWidth(0.15);doc.setFont("helvetica","normal");doc.setFontSize(5.8);doc.setTextColor(CZ[0],CZ[1],CZ[2]);
+  [mn+pd,(mn+mx)/2,mx-pd].forEach(function(v){doc.line(px0,sy(v),px1,sy(v));doc.text(fm(v),px0-1.2,sy(v)+0.8,{align:"right"});});
+  doc.text(_mbData(X[0]),px0,py1+4);doc.text(_mbData(X[X.length-1]),px1,py1+4,{align:"right"});
+  series.forEach(function(sr){
+    var c=sr.cor,q=sr.pts.filter(function(z){return z[1]!=null;});doc.setDrawColor(c[0],c[1],c[2]);doc.setLineWidth(sr.fina?0.3:0.55);
+    if(sr.tracejado&&doc.setLineDashPattern)doc.setLineDashPattern([1.3,1],0);
+    for(var i=1;i<q.length;i++)doc.line(sx(ix[q[i-1][0]]),sy(+q[i-1][1]),sx(ix[q[i][0]]),sy(+q[i][1]));
+    if(doc.setLineDashPattern)doc.setLineDashPattern([],0);
+    if(!sr.tracejado&&!sr.fina&&q.length){var u=q[q.length-1];doc.setFillColor(c[0],c[1],c[2]);doc.circle(sx(ix[u[0]]),sy(+u[1]),0.7,"F");
+      if(series.length===1){doc.setFont("helvetica","bold");doc.setFontSize(7.5);doc.setTextColor(c[0],c[1],c[2]);doc.text(fm(u[1])+(un||""),x0+w-3,y0+5,{align:"right"});}}
+  });
+  var leg=series.filter(function(sr){return sr.nome;});
+  if(leg.length>1){var lx=x0+w-3;doc.setFontSize(6);doc.setFont("helvetica","normal");leg.slice().reverse().forEach(function(sr){var t=_pdfTxt(sr.nome),tw=doc.getTextWidth(t);lx-=tw;doc.setTextColor(80,80,80);doc.text(t,lx,y0+5);lx-=8;doc.setDrawColor(sr.cor[0],sr.cor[1],sr.cor[2]);doc.setLineWidth(0.7);if(sr.tracejado&&doc.setLineDashPattern)doc.setLineDashPattern([1.3,1],0);doc.line(lx+1,y0+4.2,lx+6.5,y0+4.2);if(doc.setLineDashPattern)doc.setLineDashPattern([],0);lx-=4;});}
+}
+function _pdfGraficosCurral(doc,y,lt){
+  if(!lt||lt.tipo!=="Confinamento")return y;
+  var VD=[35,67,45],OU=[184,148,79],MR=[122,95,40],hoje=todayStr(),ontem=addDias(hoje,-1);
+  var ser=[];try{ser=ncxSerie(lt,ontem,14);}catch(e){}
+  var ms=[],pv=[],en=[],pr=[],re=[];
+  ser.forEach(function(x){
+    if(x.ms!=null)ms.push([x.dia,+x.ms]);if(x.pct!=null)pv.push([x.dia,+x.pct]);
+    var c=null;try{c=_pcCards(x.dia)[String(lt.id)];}catch(e){}
+    if(c&&c.pctE)en.push([x.dia,+c.pctE]);if(c&&c.kg>0){re.push([x.dia,+c.kg]);if(c.prog>0)pr.push([x.dia,+c.prog]);}
+  });
+  var nova=function(hh){if(y+hh>282){doc.addPage();y=20;}};
+  if(ms.length>1||pv.length>1||en.length>1){
+    nova(58);y=_pdfSecao(doc,y,"Consumo e energia — 14 dias");
+    var w=(170-2*4)/3;
+    _pdfMiniLinha(doc,20,y,w,44,"MS por cabeça (kg/dia)",[{pts:ms,cor:VD}],2,"");
+    _pdfMiniLinha(doc,20+w+4,y,w,44,"Consumo em % do PV (MS)",[{pts:pv,cor:OU}],2,"%");
+    _pdfMiniLinha(doc,20+2*(w+4),y,w,44,"Energia (% da meta)",[{pts:en,cor:MR}],0,"%");
+    y+=50;
+  }
+  if(re.length>1){
+    nova(64);y=_pdfSecao(doc,y,"Trato programado x realizado (kg/dia) — 14 dias");
+    _pdfMiniLinha(doc,20,y,170,52,"Matéria natural por dia",[{pts:pr,cor:OU,tracejado:true,nome:"Programado"},{pts:re,cor:VD,nome:"Realizado"}],0," kg");
+    var u=re[re.length-1],up=pr.length?pr[pr.length-1]:null;
+    if(u&&up&&up[0]===u[0]){var dif=(u[1]-up[1])/up[1]*100;doc.setFontSize(7.5);doc.setFont("helvetica","normal");doc.setTextColor(90,90,90);
+      doc.text(_pdfTxt("Último dia: "+Math.round(u[1]).toLocaleString("pt-BR")+" de "+Math.round(up[1]).toLocaleString("pt-BR")+" kg programados ("+(dif>=0?"+":"-")+Math.abs(dif).toFixed(1).replace(".",",")+"%)"),105,y+56,{align:"center"});}
+    y+=61;
+  }
+  var se=[];try{se=_pcSerieEnergia(lt,ontem).filter(function(x){return x.proj>0;});}catch(e){}
+  if(se.length>1){
+    nova(66);y=_pdfSecao(doc,y,"A caminho do peso projetado? Peso estimado pelo consumo de energia");
+    _pdfMiniLinha(doc,20,y,170,52,"Peso (kg)",[{pts:se.map(function(x){return [x.dia,x.proj];}),cor:OU,tracejado:true,nome:"Projetado"},{pts:se.map(function(x){return [x.dia,x.est];}),cor:VD,nome:"Estimado pela energia"}],0," kg");
+    var z=se[se.length-1],d=z.est-z.proj;doc.setFontSize(7.5);doc.setFont("helvetica","normal");doc.setTextColor(90,90,90);
+    doc.text(_pdfTxt((d>=0?"+":"-")+Math.abs(Math.round(d))+" kg "+(Math.abs(d)<5?"no projetado":(d>0?"à frente":"atrás"))+" · GMD pela energia "+z.gmd.toFixed(2).replace(".",",")+" · energia média "+Math.round(z.pct)+"% da meta"),105,y+56,{align:"center"});
+    y+=61;
+  }
+  return y;
+}
 function pdfPesagemPasto(fEnc,pEnc){
   if(typeof window.jspdf==="undefined"){alert("Biblioteca de PDF não carregada. Recarregue a página.");return;}
   var faz=fEnc!=null?decodeURIComponent(fEnc):(_animaisLoteAtual&&_animaisLoteAtual.fazenda)||"";
@@ -7085,7 +7220,8 @@ function pdfPesagemPasto(fEnc,pEnc){
   var fk=function(v){return v==null?"—":Math.round(v).toLocaleString("pt-BR")+" kg";};
   var f3=function(v){return v==null?"—":v.toFixed(3).replace(".",",");};
   var ultData=lista.reduce(function(m,x){return x.ph.ultData&&x.ph.ultData>m?x.ph.ultData:m;},"");
-  var y=_pdfCabecalho(doc,"Pesagem individual — "+pasto);
+  var _ltS=null;try{_ltS=getLotes().find(function(l){return !l.vendido&&l.tipo==="Confinamento"&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(faz,pasto);});}catch(e){}
+  var y=_pdfCabecalho(doc,(_ltS?"Relatório de saída — ":"Pesagem individual — ")+pasto);
   doc.setFontSize(9);doc.setTextColor(CZ[0],CZ[1],CZ[2]);doc.setFont("helvetica","normal");
   var _upL=null;try{var _l0=getLotes().find(function(l){return !l.vendido&&l.ultimaPesagem&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(faz,pasto);});_upL=_l0&&_l0.ultimaPesagem&&_l0.ultimaPesagem.data;}catch(e){}
   doc.text(faz+"  ·  "+(_upL&&_upL>=ultData?"pesagem do lote "+fmtData(_upL):"última pesagem "+(ultData?fmtData(ultData):"—")+"  ·  peso de hoje projetado pelo GMD de cada animal"),105,y-4,{align:"center"});
@@ -7120,6 +7256,8 @@ function pdfPesagemPasto(fEnc,pEnc){
     if(_pp)y=_pdfLinha(doc,y,"Peso projetado hoje",fk(_pp));
     y+=4;
   }
+  if(_ltS){try{y=_pdfSaidaLote(doc,y,_ltS,_lp?_lp.peso:null);}catch(e){console.warn("saida do lote no PDF:",e);}
+    try{y=_pdfGraficosCurral(doc,y,_ltS);}catch(e){console.warn("graficos do curral no PDF:",e);}}
   /* grafico de barras generico: itens [{rot,n}] */
   function barras(y0,titulo,itens,cor,nota){
     y0=_pdfSecao(doc,y0,titulo);
@@ -7178,7 +7316,7 @@ function pdfPesagemPasto(fEnc,pEnc){
   });
   y+=3;if(y<285){doc.setFontSize(7);doc.setTextColor(CZ[0],CZ[1],CZ[2]);doc.text("Faixa creme: abaixo de 90% do peso médio do pasto.",20,y);}
   var np=doc.internal.getNumberOfPages();for(var pg=1;pg<=np;pg++){doc.setPage(pg);try{_pdfRodape(doc);}catch(e){}}
-  _pdfBaixarNomeado(doc,"Pesagem_"+String(pasto).replace(/[^\w-]+/g,"_")+"_"+todayStr()+".pdf");
+  _pdfBaixarNomeado(doc,(_ltS?"Relatorio_Saida_":"Pesagem_")+String(pasto).replace(/[^\w-]+/g,"_")+"_"+todayStr()+".pdf");
 }
 (function(){
   if(typeof renderAnimais!=="function")return;
@@ -28405,7 +28543,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-pdf-pesagem</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-relatorio-saida</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
