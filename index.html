@@ -6065,8 +6065,16 @@ function renderAnimaisLote(){
     (function(){try{return _pnBlocoPasto(L,"acoes");}catch(e){console.warn("bloco pasto:",e);return "";}})()+
     '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">'+
       card("Identificados",r.n,r.comPeso+" com peso")+
-      card(r.comGmd?"Peso médio hoje":"Peso na última pesagem",r.pesoMedio?r.pesoMedio+" kg":"—",r.min!=null?"de "+r.min.toFixed(0)+" a "+r.max.toFixed(0)+" kg":"")+
-      card("GMD médio",r.gmdMedio!=null?r.gmdMedio.toFixed(3):"—",r.comGmd+" com 2+ pesagens")+
+      (function(){
+        /* 27/12/2026: confinamento pesado como LOTE (peso medio) e nao boi a boi - os cartoes mostravam o peso de
+           entrada dos identificados (354 kg) e GMD "—" mesmo com o A5 pesado (531 kg). Pesagem do lote mais nova
+           que a dos bois manda nos dois cartoes. */
+        var lp=null;try{var _lt=getLotes().find(function(l){return !l.vendido&&l.ultimaPesagem&&_chPastoId(l.fazenda,l.pasto)===_chPastoId(L.fazenda,L.pasto);});lp=_lt?_alLotePesado(_lt):null;}catch(e){}
+        if(lp&&!(r.comGmd>0))return card("Peso na última pesagem",Math.round(lp.peso).toLocaleString("pt-BR")+" kg","pesagem do lote em "+fmtData(lp.data))+
+          card("GMD da pesagem",lp.gmd!=null?lp.gmd.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia":"—",lp.pe>0&&lp.dias>0?"de "+Math.round(lp.pe)+" a "+Math.round(lp.peso)+" kg em "+lp.dias+" dias":"");
+        return card(r.comGmd?"Peso médio hoje":"Peso na última pesagem",r.pesoMedio?r.pesoMedio+" kg":"—",r.min!=null?"de "+r.min.toFixed(0)+" a "+r.max.toFixed(0)+" kg":"")+
+          card("GMD médio",r.gmdMedio!=null?r.gmdMedio.toFixed(3):"—",r.comGmd+" com 2+ pesagens");
+      })()+
       card("Abaixo de 90% da média",r.abaixo,"candidatos a apartar")+
     '</div>'+
     (function(){try{return _pnBlocoPasto(L,"resto");}catch(e){console.warn("bloco pasto:",e);return "";}})()+
@@ -24342,6 +24350,14 @@ async function renderComprasFornecedores(){
   el.innerHTML=h;
 }
 
+/* 27/12/2026 (ele: "tem que aparecer la o GMD DA PESAGEM"): pesagem do LOTE (peso medio, Registrar pesagem) e o
+   GMD dela, sempre desde a ENTRADA (o mesmo do _gmdRealLote) */
+function _alLotePesado(lt){
+  var up=lt&&lt.ultimaPesagem;if(!(up&&up.peso>0&&up.data))return null;
+  var pe=+(lt.pesoE||lt.peso)||0,d=lt.dtE?diasEntre(lt.dtE,up.data):0;
+  var g=(pe>0&&d>0)?(up.peso-pe)/d:(up.gmdReal!=null?+up.gmdReal:null);
+  return {peso:+up.peso,data:up.data,gmd:g,pe:pe,dias:d};
+}
 function renderCurraisGrade(){
   var el=document.getElementById("conf-grade");if(!el)return;
   var ls=[];try{ls=ncxLotes();}catch(e){}
@@ -24362,7 +24378,7 @@ function renderCurraisGrade(){
       '<div style="font-size:24px;font-weight:700;color:'+V+';line-height:1.1;margin:2px 0 4px">'+(parseInt(l.qtd)||0).toLocaleString("pt-BR")+' <span style="font-size:12px;font-weight:500;color:#7A7668">cab.'+(dias!=null?' · dia '+dias:'')+'</span></div>'+
       /* 27/12/2026 (ele: "quando pesar, tem que aparecer no card do curral o peso que eu registrei"): linha do peso
          pesado (ultimaPesagem do lote, gravada em salvarPesagem) e o peso de hoje projetado a partir dela */
-      (function(){var up=l.ultimaPesagem;if(!(up&&up.peso&&up.data))return "";return li("Pesado "+fmtData(up.data).slice(0,5),Math.round(+up.peso).toLocaleString("pt-BR")+" kg",V);})()+
+      (function(){var up=l.ultimaPesagem;if(!(up&&up.peso&&up.data))return "";var ps=_alLotePesado(l);return li("Pesado "+fmtData(up.data).slice(0,5),Math.round(+up.peso).toLocaleString("pt-BR")+" kg",V)+(ps&&ps.gmd!=null?li("GMD da pesagem",ps.gmd.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia",V):"");})()+
       (function(){var pp=null;try{pp=pesoProjetadoLoteEm(l,hoje);}catch(e){}return li("Peso hoje (proj.)",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+
       li("MS/cab ontem",c?f1(c.cab>0?c.ms/c.cab:null,2)+" kg":"—")+
       li("% PV (MS)",c&&c.pctPvMS?f1(c.pctPvMS,2)+"%":"—")+
@@ -24505,7 +24521,7 @@ function _pcBlocoCurral(L,lt,parte){
   function it(r,v){return '<div style="flex:1;min-width:96px;text-align:center"><div style="font-size:10px;color:#7A7668;text-transform:uppercase">'+r+'</div><div style="font-size:14px;font-weight:700;color:#1f241f">'+v+'</div></div>';}
   h+='<div style="background:#F7F4EC;border:1px solid '+BD+';border-left:4px solid '+V+';border-radius:8px;padding:10px 12px;margin-bottom:12px"><div style="font-size:12px;font-weight:700;color:'+V+';margin-bottom:6px">Lote · Confinamento</div><div style="display:flex;gap:12px 8px;flex-wrap:wrap;justify-content:space-around">'+
     it("Cabeças",(parseInt(lt.qtd)||0).toLocaleString("pt-BR"))+it("Entrada",(lt.dtE?fmtData(lt.dtE):"—")+((lt.pesoE||lt.peso)?" · "+(+(lt.pesoE||lt.peso)).toFixed(0)+" kg":""))+
-    it("Dias de cocho",dias!=null?dias:"—")+(function(){var pp=null;try{pp=pesoProjetadoLoteEm(lt,hoje);}catch(e){}return it("Peso projetado hoje",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+(function(){var g=gmdTratosLote(lt);return it("GMD pelos tratos",g?g.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia":"—");})()+it("Abate previsto",ab&&ab.data?fmtData(ab.data):"—")+it("Meta % PV",(lt.metaPV>0?lt.metaPV:2.26).toLocaleString("pt-BR")+"%")+'</div></div>';
+    it("Dias de cocho",dias!=null?dias:"—")+(function(){var ps=_alLotePesado(lt);if(!ps)return "";var f2=function(v){return v.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2});};return it("Pesado em "+fmtData(ps.data).slice(0,5),Math.round(ps.peso).toLocaleString("pt-BR")+" kg")+it("GMD da pesagem",ps.gmd!=null?'<span style="color:'+V+'">'+f2(ps.gmd)+' kg/dia</span>':"—");})()+(function(){var pp=null;try{pp=pesoProjetadoLoteEm(lt,hoje);}catch(e){}return it("Peso projetado hoje",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+(function(){var g=gmdTratosLote(lt);return it("GMD pelos tratos",g?g.toLocaleString("pt-BR",{minimumFractionDigits:2,maximumFractionDigits:2})+" kg/dia":"—");})()+it("Abate previsto",ab&&ab.data?fmtData(ab.data):"—")+it("Meta % PV",(lt.metaPV>0?lt.metaPV:2.26).toLocaleString("pt-BR")+"%")+'</div></div>';
   h+=_pcAvisoAbate(lt);
   try{h+=_pcAvisoCab(lt);}catch(e){console.warn("aviso cabecas:",e);}
   /* 14 dias: MS/cab e %PV (ncxSerie) e energia (_dadosTratosDia), mais a nota de cada dia */
@@ -28370,7 +28386,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-pesagem-card</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-gmd-pesagem</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
