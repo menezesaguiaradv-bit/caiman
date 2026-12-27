@@ -8271,6 +8271,7 @@ function renderLotesConf(tipoManejo,containerId){
       </div>
       <div class="ltags">
         ${l.pesoE?`<span class="tag tgr">Entrada: ${l.pesoE} kg</span>`:""}
+        ${(l.ultimaPesagem&&l.ultimaPesagem.peso&&l.ultimaPesagem.data)?`<span class="tag" style="background:#23432D;color:#F7F4EC">Pesado: ${l.ultimaPesagem.peso} kg (${fmtData(l.ultimaPesagem.data)})</span>`:""}
         ${(function(){var pp=pesoProjetadoLote(l);return pp?`<span class="tag tg">Hoje (${fmtData(todayStr())}): ${pp} kg</span>`:"";})()}
         ${(function(){const g=_gmdRealLote(l);if(g==null)return"";const bg=g>=1?'#E8F5E9':(g>0?'#FFF3E0':'#FFEBEE'),fg=g>=1?'#1B5E20':(g>0?'#E65100':'#C62828');return `<span class="tag" style="background:${bg};color:${fg}">GMD real: ${g.toFixed(3)} (${fmtData(l.ultimaPesagem.data)})</span>`;})()}
         ${l.custoBoi?`<span class="tag" style="background:#FFF8E1;color:#E65100">Custo boi: ${brl(l.custoBoi)}${l.custoBoisN?` · média de ${l.custoBoisN} de ${l.custoBoisTot} bois`:""}</span>`:""}
@@ -24359,6 +24360,9 @@ function renderCurraisGrade(){
     h+='<button onclick="abrirAnimaisLote(\''+encodeURIComponent(l.fazenda||"")+'\',\''+encodeURIComponent(l.pasto||"")+'\')" style="text-align:left;font:inherit;background:#FFFEFA;border:1px solid '+BD+';border-top:5px solid '+_pcCorNota(nota)+';border-radius:10px;padding:10px 12px;cursor:pointer;color:#1f241f;min-height:160px;display:flex;flex-direction:column;gap:2px">'+
       '<div style="display:flex;justify-content:space-between;align-items:baseline"><span style="font-size:17px;font-weight:700">'+_escAL(String(l.pasto||l.nome||"?"))+'</span><span style="font-size:11px;font-weight:700;color:'+_pcCorNota(nota)+'">'+(nota==null?"sem nota":"trato "+_pcAjTxt(_pcAj(l,hoje)))+'</span></div>'+
       '<div style="font-size:24px;font-weight:700;color:'+V+';line-height:1.1;margin:2px 0 4px">'+(parseInt(l.qtd)||0).toLocaleString("pt-BR")+' <span style="font-size:12px;font-weight:500;color:#7A7668">cab.'+(dias!=null?' · dia '+dias:'')+'</span></div>'+
+      /* 27/12/2026 (ele: "quando pesar, tem que aparecer no card do curral o peso que eu registrei"): linha do peso
+         pesado (ultimaPesagem do lote, gravada em salvarPesagem) e o peso de hoje projetado a partir dela */
+      (function(){var up=l.ultimaPesagem;if(!(up&&up.peso&&up.data))return "";return li("Pesado "+fmtData(up.data).slice(0,5),Math.round(+up.peso).toLocaleString("pt-BR")+" kg",V);})()+
       (function(){var pp=null;try{pp=pesoProjetadoLoteEm(l,hoje);}catch(e){}return li("Peso hoje (proj.)",pp?Math.round(pp).toLocaleString("pt-BR")+" kg":"—");})()+
       li("MS/cab ontem",c?f1(c.cab>0?c.ms/c.cab:null,2)+" kg":"—")+
       li("% PV (MS)",c&&c.pctPvMS?f1(c.pctPvMS,2)+"%":"—")+
@@ -25163,6 +25167,17 @@ function salvarPesagem(){
   if(typeof renderLotesConf==="function")renderLotesConf();
   if(typeof renderLotesSemiConf==="function")renderLotesSemiConf();
   renderPastos();
+  /* 27/12/2026: a pesagem gravava, mas os quadradinhos dos currais so mudavam ao recarregar o app - ele pesava de
+     novo achando que nao tinha salvo (535 kg do A5 ficou gravado 3 vezes) */
+  try{if(typeof renderCurraisGrade==="function")renderCurraisGrade();}catch(e){}
+  try{marcarPendente();}catch(e){}
+  try{_toastPesagem(peso,data);}catch(e){}
+}
+function _toastPesagem(peso,data){
+  var t=document.createElement("div");
+  t.textContent="Pesagem salva: "+peso+" kg em "+fmtData(data);
+  t.style.cssText="position:fixed;left:50%;bottom:72px;transform:translateX(-50%);background:#23432D;color:#F7F4EC;padding:10px 16px;border-radius:10px;font-size:14px;font-weight:600;z-index:10000;box-shadow:0 4px 14px rgba(0,0,0,.2)";
+  document.body.appendChild(t);setTimeout(function(){t.remove();},2600);
 }
 
 // Peso projetado considerando última pesagem
@@ -28355,7 +28370,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.14-bagaco-ms44</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.27-pesagem-card</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
