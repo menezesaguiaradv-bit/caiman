@@ -10135,9 +10135,17 @@ function gmdTratosLote(l){
   var x=_abTratos[String(l.pasto||"").toUpperCase()];
   return x&&+x.gmdReal>0?+x.gmdReal:null;
 }
+/* 31/12 (ele: "quero que coloque no nosso modelo o GMD de breakeven"): break-even do GMD gravado pela Bia no lote todo dia
+   as 20h (ddBe = (dieta dos tratos 7 dias + operacional R$ 1,99) / (56,5% x Datagro MS / 15)). Vermelho quando o GMD dos
+   ultimos 7 dias (ddGmd7) esta abaixo; dourado escuro quando esta a menos de 0,10 acima. So confinamento. */
+function _beHtml(l){
+  if(!l||l.tipo!=="Confinamento"||!(+l.ddBe>0))return "";
+  var be=+l.ddBe,g7=+l.ddGmd7||0,cor=g7&&g7<=be?"#C62828":(g7&&g7<=be+0.1?"#8D6E00":"#5F6B61");
+  return ' · <span title="GMD de break-even: dieta dos tratos (7 dias) + operacional R$ 1,99/dia, dividido pelo valor do kg ganho (56,5% x Datagro MS / 15). Atualizado todo dia as 20h." style="color:'+cor+';font-weight:600">break-even '+be.toFixed(2).replace(".",",")+(g7?' (7 dias: '+g7.toFixed(2).replace(".",",")+')':'')+'</span>';
+}
 function _abTratosHtml(l){
   var x=l&&_abTratos[String(l.pasto||"").toUpperCase()];
-  if(l&&l.dtAbateFonte==="tratos"){var g0=gmdTratosLote(l);return g0?' · <span title="GMD dia a dia da planilha do Toninho (MS e energia de cada trato), media do ciclo; atualizado todo dia as 20h" style="color:#B8944F;font-weight:700">GMD '+g0.toFixed(2).replace(".",",")+' kg/dia</span>':"";}
+  if(l&&l.dtAbateFonte==="tratos"){var g0=gmdTratosLote(l);return g0?' · <span title="GMD dia a dia da planilha do Toninho (MS e energia de cada trato), media do ciclo; atualizado todo dia as 20h" style="color:#B8944F;font-weight:700">GMD '+g0.toFixed(2).replace(".",",")+' kg/dia</span>'+_beHtml(l):"";}
   if(!x||!x.dataReal)return "";
   var d=diasEntre(x.dataMeta||x.dataReal,x.dataReal), dd=(x.dataMeta&&x.dataReal<x.dataMeta)?-diasEntre(x.dataReal,x.dataMeta):d;
   return ' · <span title="Planilha do zootecnista, GMD pelo consumo real dos tratos (Mcal '+(+x.mcalReal).toFixed(1)+'/cab/dia)" style="color:#B8944F;font-weight:600">pelos tratos: '+fmtData(x.dataReal)+' · GMD '+(+x.gmdReal).toFixed(2)+(dd?' <span style="color:#999">('+(dd>0?"+":"")+dd+' d)</span>':'')+'</span>';
@@ -28778,7 +28786,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-custo-recria</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-breakeven</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
