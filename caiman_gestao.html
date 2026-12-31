@@ -11329,6 +11329,8 @@ function _pesoConfDD(l,d){
   /* 31/12 (ele): ate hoje, peso = soma dos GMDs do dia ja cadastrados (ddPeso), sem extrapolar; data futura projeta */
   var _hj=(typeof todayStr==="function")?todayStr():new Date().toISOString().slice(0,10);
   if(d>=l.ddUlt&&d<=_hj)return +(+l.ddPeso).toFixed(1);
+  /* antes do ultimo trato: peso do proprio dia (soma dos GMDs do dia ate ele), da serie que a Bia grava as 20h */
+  if(d<l.ddUlt&&Array.isArray(l.ddSerie)&&l.ddSerie0){var _i=diasEntre(l.ddSerie0,d);if(d<l.ddSerie0)return +(+l.ddPe0>0?+l.ddPe0:(+l.pesoE||0)*0.96).toFixed(1);if(_i<l.ddSerie.length)return +l.ddSerie[_i];}
   if(d>=l.ddUlt)return +(+l.ddPeso+((+l.ddGmdAte>0?+l.ddGmdAte:+l.ddGmd7||0)*diasEntre(l.ddUlt,d))).toFixed(1);
   var tot=diasEntre(l.dtE,l.ddUlt),p0=+l.ddPe0>0?+l.ddPe0:(+l.pesoE||0)*0.96;
   return tot>0?+(p0+(+l.ddPeso-p0)*diasEntre(l.dtE,d)/tot).toFixed(1):+l.ddPeso;
@@ -28789,7 +28791,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-peso-gmddia</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-peso-diaadia</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
