@@ -10141,7 +10141,7 @@ function gmdTratosLote(l){
 function _beHtml(l){
   if(!l||l.tipo!=="Confinamento"||!(+l.ddBe>0))return "";
   var be=+l.ddBe,g7=+l.ddGmd7||0,cor=g7&&g7<=be?"#C62828":(g7&&g7<=be+0.1?"#8D6E00":"#2E7D32");
-  return ' · <span title="GMD de break-even: dieta dos tratos (7 dias) + operacional R$ 1,99/dia, dividido pelo valor do kg ganho (56,5% x Datagro MS + 3% do contrato / 15). Atualizado todo dia as 20h." style="color:'+cor+';font-weight:600">break-even '+be.toFixed(2).replace(".",",")+(g7?' (7 dias: '+g7.toFixed(2).replace(".",",")+')':'')+'</span>';
+  return ' · <span title="GMD de break-even: dieta dos tratos (7 dias) + operacional R$ 1,99/dia, dividido pelo valor do kg ganho (56,5% x Datagro MS com a bonificacao do contrato do lote / 15; linha B +2%, demais +3%). Atualizado todo dia as 20h." style="color:'+cor+';font-weight:600">break-even '+be.toFixed(2).replace(".",",")+(g7?' (7 dias: '+g7.toFixed(2).replace(".",",")+')':'')+'</span>';
 }
 function _abTratosHtml(l){
   var x=l&&_abTratos[String(l.pasto||"").toUpperCase()];
@@ -28786,7 +28786,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-breakeven-contrato</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-breakeven-linhaB</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
