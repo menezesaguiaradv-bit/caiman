@@ -1186,6 +1186,7 @@ Compartilhar</button></div>
 <div class="rrow"><span>Margem mensal</span><span id="enc-mmes" class="rval">—</span></div>
 <div class="rrow"><span>Margem anualizada</span><span id="enc-mano" class="rval">—</span></div>
 </div>
+<div id="enc-recria" style="display:none;margin-top:12px"></div>
 <div class="mbtns" style="margin-top:16px"><button onclick="confirmarEnc()" style="background:#fff;color:#C62828;border:1px solid #FFCDD2;padding:7px 14px;border-radius:7px;font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:6px"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>Confirmar</button><button onclick="document.getElementById('modal-enc').style.display='none';loteEnc=null">Cancelar</button></div>
 </div></div>
 
@@ -7252,6 +7253,16 @@ function _pdfSaidaLote(doc,y,lt,pesoFim){
     y=_pdfLinha(doc,y,"Custo de nutrição por kg de MS · por kg de MN",R2(nutL/msT)+" · "+R2(nutL/mnT));}
   y=_pdfLinha(doc,y,"Operacional"+((+lt.cOp>0)?" (cadastro, proporcional)":" (R$ 2,50/cab/dia)"),R(opC*cab)+"  ("+R(opC)+"/cab)");
   doc.setFont("helvetica","bold");y=_pdfLinha(doc,y,"Custo total do lote",R(totC*cab)+"  ("+R(totC)+"/cab)");doc.setFont("helvetica","normal");
+  /* 31/12: bois que vieram da recria - custo desde o bezerro (cache buscado na Bia por pdfPesagemPasto) */
+  var RC=(window._recriaCache||{})[String(lt.pasto||"").replace(/\s+/g,"").toUpperCase()];
+  if(RC&&RC.media&&RC.bois_recria>0){var m=RC.media,confC=nutC+opC,tot=m.antes_conf+confC;
+    y+=2;nova(48);y=_pdfSecao(doc,y,"Custo desde a recria — "+RC.bois_recria+" de "+RC.bois_identificados+" bois identificados (média por boi)");
+    y=_pdfLinha(doc,y,"Bezerro (compra)",R(m.compra));
+    y=_pdfLinha(doc,y,"Recria ("+m.dias_recria+" dias)",R(m.recria));
+    if(m.dias_semi)y=_pdfLinha(doc,y,"Semi-confinamento ("+m.dias_semi+" dias)",R(m.semi));
+    y=_pdfLinha(doc,y,"Confinamento até hoje (nutrição + operacional)",R(confC));
+    doc.setFont("helvetica","bold");y=_pdfLinha(doc,y,"Custo do boi no ciclo completo",R(tot));doc.setFont("helvetica","normal");
+    if(RC.bois_compra)y=_pdfLinha(doc,y,"Bois de compra (fora desta conta)",String(RC.bois_compra));}
   /* 27/12 (ele): "nao sabemos ainda o rendimento do gado ... nao adianta prever o custo da @ produzida" -> sem arroba no relatorio de saida */
   y+=4;
   /* energia: diaria e media semanal, ciclo inteiro */
@@ -7349,6 +7360,13 @@ function pdfPesagemPasto(fEnc,pEnc){
   if(typeof window.jspdf==="undefined"){alert("Biblioteca de PDF não carregada. Recarregue a página.");return;}
   var faz=fEnc!=null?decodeURIComponent(fEnc):(_animaisLoteAtual&&_animaisLoteAtual.fazenda)||"";
   var pasto=pEnc!=null?decodeURIComponent(pEnc):(_animaisLoteAtual&&_animaisLoteAtual.pasto)||"";
+  /* 31/12: no confinamento, busca antes o custo desde a recria (Bia ?custo_recria) e refaz o PDF com ele (uma vez) */
+  {var _k=String(pasto||"").replace(/\s+/g,"").toUpperCase();window._recriaCache=window._recriaCache||{};window._recriaTry=window._recriaTry||{};
+   if(/pinh/i.test(faz)&&!window._recriaTry[_k]&&SB_URL){window._recriaTry[_k]=1;
+     _hdrAuth().then(function(h){delete h["Content-Type"];return fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/Bia?custo_recria=1&curral="+encodeURIComponent(pasto),{headers:h});})
+       .then(function(r){return r.json();}).then(function(j){if(j&&j.ok)window._recriaCache[_k]=j;}).catch(function(){})
+       .then(function(){pdfPesagemPasto(fEnc,pEnc);});
+     return;}}
   var d=_identDoPasto(faz,pasto), lista=d.lista, r=d.r;
   if(!lista.length){alert("Nenhum animal identificado neste pasto.");return;}
   var jsPDF=window.jspdf.jsPDF, doc=new jsPDF({unit:"mm",format:"a4"});
@@ -8607,8 +8625,45 @@ function abrirEnc(id){
   document.getElementById("enc-nutri-m").value=l.cNutri||"";
   document.getElementById("enc-op-m").value=l.cOp||"";
   document.getElementById("enc-custo-boi-m").value=l.custoBoi||"";
+  window._encRecria=null;
+  if(l.tipo==="Confinamento")_encBuscarRecria(l);
   calcEnc();
   document.getElementById("modal-enc").style.display="flex";
+}
+/* 31/12/2026 (ele: "quando tiver bois identificados no confinamento que ja sejam bezerros da recria ... quando a gente
+   encerrar o lote, quero que coloque quanto que ele custou, desde a recria ate a engorda e o abate no confinamento";
+   boi de compra (boi magro) nao precisa). A Bia (?custo_recria) separa os bois identificados do curral: os que vieram
+   da recria (historico comeca fora da Pinheiral) e os de compra; nos da recria devolve bezerro + recria + semi por boi.
+   Aqui soma o confinamento (nutricao + operacional por cabeca do encerramento) e mostra o ciclo completo. A compra do
+   curral (custo do boi de entrada) NAO entra no ciclo completo: para boi da recria ela e so a transferencia. */
+async function _encBuscarRecria(l){
+  try{
+    if(!SB_URL)return; const h=await _hdrAuth(); delete h["Content-Type"];
+    const r=await fetch(SB_URL.replace(/\/+$/,"")+"/functions/v1/Bia?custo_recria=1&curral="+encodeURIComponent(l.pasto||""),{headers:h});
+    const j=await r.json(); if(!j||!j.ok)return;
+    if(loteEnc!==l.id)return;
+    window._encRecria=j; calcEnc();
+  }catch(e){console.log("custo recria:",e);}
+}
+function _encCicloCalc(nutri,op,recTot,dias){
+  const R=window._encRecria; if(!R||!R.media||!(R.bois_recria>0))return null;
+  const m=R.media, conf=+(nutri+op).toFixed(2), total=+(m.antes_conf+conf).toFixed(2), res=+(recTot-total).toFixed(2);
+  const diasCiclo=(m.dias_recria||0)+(m.dias_semi||0)+(dias||0);
+  const mPer=recTot>0?res/recTot:0, mMes=(recTot>0&&diasCiclo>0)?Math.pow(1+mPer,30.44/diasCiclo)-1:0;
+  return {boisRecria:R.bois_recria,boisIdent:R.bois_identificados,boisCompra:R.bois_compra,desde:m.desde||null,
+    compra:m.compra,recria:m.recria,semi:m.semi,diasRecria:m.dias_recria,diasSemi:m.dias_semi,diasConf:dias||0,diasCiclo,
+    conf,nutri,op,total,receita:recTot,res,mPer:+mPer.toFixed(4),mMes:+mMes.toFixed(4),taxas:R.taxas||null,calculadoEm:todayStr()};
+}
+function _encRecriaHtml(c){
+  if(!c)return "";
+  const L=function(a,b,bold){return '<div class="rrow"><span>'+a+'</span><span'+(bold?' style="font-weight:700"':'')+'>'+b+'</span></div>';};
+  return '<div style="font-size:11px;font-weight:700;color:var(--mt);text-transform:uppercase;margin-bottom:6px">Custo desde a recria — '+c.boisRecria+' de '+c.boisIdent+' bois identificados vieram da recria</div>'+
+    '<div class="rbox">'+L("Bezerro (compra)",brl(c.compra))+L("Recria ("+c.diasRecria+" dias)",brl(c.recria))+(c.diasSemi?L("Semi-confinamento ("+c.diasSemi+" dias)",brl(c.semi)):"")+
+    L("Confinamento ("+c.diasConf+" dias): nutrição + operacional",brl(c.conf))+L("Custo do boi no ciclo completo",brl(c.total),true)+L("Receita por boi",brl(c.receita))+
+    '<div class="rrow"><span>Resultado do ciclo completo</span><span class="rval '+(c.res>=0?"pos":"neg")+'">'+brl(c.res)+'</span></div>'+
+    L("Margem do ciclo ("+c.diasCiclo+" dias)",pct(c.mPer)+" · "+pct(c.mMes)+" ao mês")+'</div>'+
+    (c.boisCompra?'<small style="color:#666;display:block;margin-top:4px">'+c.boisCompra+' boi(s) de compra ficam fora: entraram direto no confinamento.</small>':"")+
+    '<small style="color:#666;display:block;margin-top:2px">Médias por boi da recria. Bezerro pela NF do boi ou pela média das compras de bezerros; recria e semi pelo custo da Cruz Alta (mesma conta do custo por boi da Bia).</small>';
 }
 function encAtEstimada(l){
   const pv=parseFloat((document.getElementById("enc-pv")||{}).value)||0;
@@ -8642,6 +8697,7 @@ function calcEnc(){
   document.getElementById("enc-rectot").textContent=recTot?brl(recTot):"—";
   document.getElementById("enc-ctot").textContent=cTot?brl(cTot):"—";
   function sr(id,v,n){const e=document.getElementById(id);if(e){e.textContent=v;e.className="rval"+(n>=0?" pos":" neg");}}
+  {const box=document.getElementById("enc-recria");if(box){const c=_encCicloCalc(nutri,op,recTot,dias);box.innerHTML=_encRecriaHtml(c);box.style.display=c?"block":"none";}}
   if(recTot||cTot){sr("enc-res",brl(res),res);sr("enc-mper",pct(mPer),mPer);sr("enc-mmes",pct(mMes),mMes);sr("enc-mano",pct(mAno),mAno);}
   else{["enc-res","enc-mper","enc-mmes","enc-mano"].forEach(id=>{const e=document.getElementById(id);if(e){e.textContent="—";e.className="rval";}});}
 }
@@ -8742,6 +8798,7 @@ function confirmarEnc(){
     pvSaida:pvEmb||0,atEstimado:atEstimado,
     cCompra:custoBoi,cNutri:nutri,cOp:op,cTot,recV,recTot,res,mPer,mMes,mAno,encerradoEm:todayStr(),
     fech:fechamento,
+    custoCiclo:(function(){try{return _encCicloCalc(nutri,op,recTot,dias);}catch(e){return null;}})(),   /* 31/12: desde a recria (so bois da recria) */
     snap:(function(){try{return _abateSnap(l,dataAbate);}catch(e){return null;}})()});  /* 08/11: retrato do lote para a ficha do Historico (Embarque) */
   setAbates(abates);lotes.splice(idx,1);setLotes(lotes);
   try{_abateSnapComercial(_abId,l);}catch(e){}
@@ -23906,6 +23963,9 @@ function _faResumo(a,S){
       ["GMD real",f.gmd?_faN(f.gmd,3):"—"],["GMD projetado",f.gmdProj?_faN(f.gmdProj,3):"—"],["GMD pela energia",f.gmdEner?_faN(f.gmdEner,3):"—"]])+
     _faBloco("Consumo",[["MS/cab/dia",f.msCabDia?_faN(f.msCabDia,2)+" kg":"—"],["MS/cab no ciclo",f.msCabTot?_faN(f.msCabTot,0)+" kg":"—"],["Conversão alimentar",f.convAlim?_faN(f.convAlim,2):"—"],["kg MS por @",f.msArroba?_faN(f.msArroba,1):"—"],
       ["Trato (MN) do lote",f.consumoRealKg?_faN(f.consumoRealKg,0)+" kg":"—"]])+
+    (a.custoCiclo?_faBloco("Desde a recria ("+a.custoCiclo.boisRecria+" de "+a.custoCiclo.boisIdent+" bois)",[["Bezerro",_faR(a.custoCiclo.compra)],["Recria ("+a.custoCiclo.diasRecria+" d)",_faR(a.custoCiclo.recria)],
+      ["Semi ("+(a.custoCiclo.diasSemi||0)+" d)",_faR(a.custoCiclo.semi)],["Confinamento",_faR(a.custoCiclo.conf)],["Ciclo completo",_faR(a.custoCiclo.total)],
+      ["Resultado do ciclo",_faR(a.custoCiclo.res),(+a.custoCiclo.res||0)<0?"#A32D2D":"#23432D"],["Margem do ciclo",_faP(a.custoCiclo.mPer)+" · "+_faP(a.custoCiclo.mMes)+"/mês"]]):"")+
     _faBloco("Por cabeça",[["Custo total",_faR(a.cTot)],["Receita total",_faR(a.recTot)],["Resultado",_faR(a.res),(+a.res||0)<0?"#A32D2D":"#23432D"],["Mortes no ciclo",(S.mortes||[]).reduce(function(s,m){return s+(+m.qtd||1);},0)],["Tratamentos",(S.san||[]).length]])+'</div>';
   return h;
 }
@@ -28718,7 +28778,7 @@ async function atualizarPlanoDivAgora(){
   b.disabled=false;b.textContent=t0;
 }
 </script>
-<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-gmd-dia-a-dia</div>
+<div id="app-ver" style="position:fixed;bottom:4px;right:8px;font-size:10px;color:#999;background:rgba(255,255,255,0.7);padding:2px 6px;border-radius:4px;z-index:9999;pointer-events:none">v2026.12.31-custo-recria</div>
 <!-- ===== MEDIÇÃO DE MATÉRIA SECA DO BAGAÇO ===== -->
 <div id="page-msbagaco" class="page">
 <div class="main">
