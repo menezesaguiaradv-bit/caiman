@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bia — registrar número com PIN</title>
+<style>
+body{margin:0;font-family:-apple-system,Segoe UI,Roboto,sans-serif;background:#F7F4EC;color:#23432D;display:flex;min-height:100vh;align-items:center;justify-content:center}
+.c{background:#fff;border-radius:16px;padding:28px;max-width:380px;width:90%;box-shadow:0 4px 20px rgba(0,0,0,.08);border-top:4px solid #B8944F}
+h1{font-size:20px;margin:0 0 6px}p{font-size:14px;color:#555;line-height:1.4}
+input{width:100%;box-sizing:border-box;font-size:22px;letter-spacing:8px;text-align:center;padding:12px;border:1px solid #ccc;border-radius:10px;margin:12px 0}
+button{width:100%;padding:12px;border:0;border-radius:10px;background:#23432D;color:#fff;font-size:16px;cursor:pointer}
+button:disabled{opacity:.5}#r{margin-top:14px;font-size:14px}
+</style></head><body><div class="c">
+<h1>Bia — registrar o número</h1>
+<p>Digite o PIN de 6 dígitos da verificação em duas etapas do WhatsApp da Bia. Ele vai direto para a Meta e não é gravado.</p>
+<input id="pin" type="password" inputmode="numeric" maxlength="6" autocomplete="off" aria-label="PIN de 6 dígitos" placeholder="••••••">
+<button id="b" onclick="enviar()">Registrar</button>
+<div id="r" role="status"></div></div>
+<script>
+const URLB="https://qrsabbvkztfsxoxvaiwm.supabase.co/functions/v1/Bia?meta_registrar=1";
+const ANON="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFyc2FiYnZrenRmc3hveHZhaXdtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDgzODAsImV4cCI6MjA5NDMyNDM4MH0.qUlcuhhcH7QPF3Ro142lXaid_yHwmBykAbCzMgxMITA";
+async function enviar(){const p=document.getElementById("pin"),b=document.getElementById("b"),r=document.getElementById("r");
+ const pin=p.value.replace(/\D/g,"");if(pin.length!==6){r.textContent="O PIN tem 6 números.";return}
+ b.disabled=true;r.textContent="Registrando…";
+ try{const x=await fetch(URLB,{method:"POST",headers:{"Authorization":"Bearer "+ANON,"apikey":ANON,"Content-Type":"application/json"},body:JSON.stringify({pin})});
+  const j=await x.json();p.value="";
+  if(j.ok){const s=j.status||{};r.innerHTML="✅ Número registrado.<br>Nome: <b>"+(s.verified_name||"")+"</b>"+(s.new_display_name?"<br>Nome novo: <b>"+s.new_display_name+"</b> ("+(s.new_name_status||"")+")":"")}
+  else r.textContent="❌ "+(j.erro||"não registrou");}
+ catch(e){r.textContent="❌ Sem resposta: "+e.message}
+ b.disabled=false}
+</script></body></html>
